@@ -13,22 +13,24 @@
   U.TABS.deals = function () {
     const G = E.G, f = U.sub.deals;
     const live = G.deals.filter(d => d.phase !== 'done' && d.phase !== 'cancelled');
-    const seg = [['live', '進行中 ' + live.length], ['props', '起案 ' + G.props.length], ['inv', '事業投資'], ['done', '完了']];
+    const seg = [['live', '進行中 ' + live.length], ['props', '商談 ' + (G.props.length + G.tenders.filter(t => t.st === 'open').length)], ['inv', '事業投資'], ['done', '完了']];
     let s = '<div class="seg mat">' + seg.map(x => '<button class="' + (f === x[0] ? 'on' : '') + '" data-a="sub" data-t="deals" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
     if (f === 'live') {
-      s += '<button class="b go blk mb8" data-a="planNew">' + ic('plus') + '新しい案件を計画する</button>';
+      s += '<button class="b go blk mb8" data-a="planNew">' + ic('plus') + '新しい案件を計画する</button>' +
+        '<button class="b blk mb8" style="background:transparent;color:var(--mat-ink);border-color:var(--mat-ink)" data-a="ctNew">' + ic('contract') + '長期契約を結ぶ</button>' + U.ctSection();
       const pr = d => d.phase === 'approved' ? 0 : d.phase === 'review' ? 1 : d.phase === 'collect' && d.overdue > 0 ? 2 : 3;
       s += '<section class="sh"><div>' + (live.length ? live.slice().sort((a, b) => pr(a) - pr(b) || b.id - a.id).map(U.dealRow).join('') : '<div class="empty">進めている案件はない。仕入先と販売先を組み合わせて、最初の1件を計画しよう。</div>') + '</div></section>';
       s += '<div class="xs" style="color:var(--mat-ink);opacity:.8">新しい案件に回せる資金: ' + yen(Math.max(0, E.fundsFree())) + '(手元資金と借入枠 ' + yen(G.line) + ' から、支払い予定を引いた額)</div>';
     } else if (f === 'props') {
       s += '<section class="sh"><h2><span>部下の起案</span>' + ic('doc') + '</h2><div>' + (G.props.length ? G.props.map(p => {
         const st = E.S(p.staffId), c = D.COMM[p.pl.cid], est = E.planCalc(p.pl);
-        return '<button class="row" data-a="open" data-t="prop" data-id="' + p.id + '"><div class="f1"><div class="t">' + c.n + ' ' + E.qty(c, p.pl.qty) + (p.rev ? ' ' + U.chip('再提出', 'gr') : '') + '</div><div class="s">' + h(st ? st.name : '') + 'の起案 / ' + h(E.P(p.pl.sid).name) + ' から ' + h(E.P(p.pl.cuid).name) + ' へ</div><div class="s">返事の期限 あと' + (p.until - G.week + 1) + '週</div></div><div class="rt num"><div class="b6">' + yen(est.sell) + '</div><div class="xs">書面の利益 ' + yen(est.docNet) + '</div></div></button>';
+        return '<button class="row" data-a="open" data-t="prop" data-id="' + p.id + '">' + U.ci(p.pl.cid) + '<div class="f1"><div class="t">' + c.n + ' ' + E.qty(c, p.pl.qty) + (p.rev ? ' ' + U.chip('再提出', 'gr') : '') + '</div><div class="s">' + h(st ? st.name : '') + 'の起案 / ' + h(E.P(p.pl.sid).name) + ' から ' + h(E.P(p.pl.cuid).name) + ' へ</div><div class="s">返事の期限 あと' + (p.until - G.week + 1) + '週</div></div><div class="rt num"><div class="b6">' + yen(est.sell) + '</div><div class="xs">書面の利益 ' + yen(est.docNet) + '</div></div></button>';
       }).join('') : '<div class="empty">いま上がってきている稟議書はない。手の空いた部下が、取引先の組み合わせを見つけると持ってくる。</div>') + '</div></section>';
       s += '<section class="sh"><h2><span>引き合い</span>' + ic('inbox') + '</h2><div>' + (G.inq.length ? G.inq.map(q => {
         const p = E.P(q.pid); if (!p) return '';
         return '<button class="row" data-a="open" data-t="partner" data-id="' + p.id + '">' + U.rm(p.role) + '<div class="f1"><div class="t">' + h(p.name) + '</div><div class="s">' + D.COMM[q.cid].n + 'を' + (p.role === 'C' ? '高く買いたい' : '安く売りたい') + ' / あと' + (q.until - G.week + 1) + '週' + (q.isNew ? ' / 面識なし' : '') + '</div></div>' + ic('go', 'go') + '</button>';
       }).join('') : '<div class="empty">引き合いは来ていない。評判が上がると増える。</div>') + '</div></section>';
+      s += U.tenderSection();
     } else if (f === 'inv') s += U.invTab();
     else {
       const done = G.deals.filter(d => d.phase === 'done' || d.phase === 'cancelled').slice().reverse().slice(0, 40);
@@ -38,7 +40,7 @@
   };
   U.dealRow = function (d) {
     const S = E.P(d.sid), C = E.P(d.cuid), hot = d.phase === 'approved' || d.phase === 'review' || (d.phase === 'collect' && d.overdue > 0);
-    return '<button class="row" data-a="open" data-t="' + (d.phase === 'review' ? 'review' : 'deal') + '" data-id="' + d.id + '"><div class="f1"><div class="t">' + h(d.name) + ' ' + U.chip(d.type) + '</div><div class="s">' + h(S ? S.name : '—') + ' から ' + h(C ? C.name : '—') + ' へ</div><div style="margin:5px 0 2px;max-width:220px">' + U.stepper(d, true) + '</div><div class="s ' + (hot ? (d.overdue > 0 ? 'r b6' : 'w b6') : '') + '">' + U.phaseText(d) + '</div></div><div class="rt num"><div class="b6">' + yen(d.est.sell) + '</div><div class="xs dim">予定利益 ' + yen(d.planNet != null ? d.planNet : d.est.net) + '</div></div></button>';
+    return '<button class="row" data-a="open" data-t="' + (d.phase === 'review' ? 'review' : 'deal') + '" data-id="' + d.id + '">' + U.ci(d.cid) + '<div class="f1"><div class="t">' + h(d.name) + ' ' + U.chip(d.type) + (d.tender ? ' ' + U.chip('入札', 'gr') : d.ct ? ' ' + U.chip('契約', 'gr') : '') + '</div><div class="s">' + h(S ? S.name : '—') + ' から ' + h(C ? C.name : '—') + ' へ</div><div style="margin:5px 0 2px;max-width:220px">' + U.stepper(d, true) + '</div><div class="s ' + (hot ? (d.overdue > 0 ? 'r b6' : 'w b6') : '') + '">' + U.phaseText(d) + '</div></div><div class="rt num"><div class="b6">' + yen(d.est.sell) + '</div><div class="xs dim">予定利益 ' + yen(d.planNet != null ? d.planNet : d.est.net) + '</div></div></button>';
   };
 
   /* ---------- 計画 ---------- */
@@ -85,7 +87,7 @@
         const fs = x.S.filter(p => !E.itemBusy(p, x.c.id)), fc = x.C.filter(p => !E.itemBusy(p, x.c.id));
         const ok = fs.length && fc.length;
         const sp = ok ? Math.max.apply(null, fc.map(p => E.quote(p, x.c.id).price)) / Math.min.apply(null, fs.map(p => E.quote(p, x.c.id).price)) - 1 : 0;
-        return '<button class="card" data-a="planSet" data-k="cid" data-v="' + x.c.id + '"' + (ok ? '' : ' disabled') + '><span class="t"><span>' + x.c.n + '</span><span class="num sm">' + (ok ? '値ざや 最大' + (sp * 100).toFixed(1) + '%' : '商談中') + '</span></span><span class="s">' + D.CATS[x.c.cat].n + ' / 仕入先' + x.S.length + '社・販売先' + x.C.length + '社' + (ok ? '' : '。いまは相手の手がふさがっている') + '</span></button>';
+        return '<button class="card" data-a="planSet" data-k="cid" data-v="' + x.c.id + '"' + (ok ? '' : ' disabled') + '><span class="t"><span class="fx">' + U.ci(x.c.id, 's') + x.c.n + '</span><span class="num sm">' + (ok ? '値ざや 最大' + (sp * 100).toFixed(1) + '%' : '商談中') + '</span></span><span class="s">' + D.CATS[x.c.cat].n + ' / 仕入先' + x.S.length + '社・販売先' + x.C.length + '社' + (ok ? '' : '。いまは相手の手がふさがっている') + '</span></button>';
       }).join('');
       return { title: '案件を計画する', body: s };
     }
@@ -204,7 +206,7 @@
       U.fc('売値', yen(d.est.sell) + (d.sellCur === 'USD' ? '<small> ' + E.usd(d.sellAmt) + '</small>' : '')) + U.fc('仕入値', yen(d.est.buy) + (d.buyCur === 'USD' ? '<small> ' + E.usd(d.buyAmt) + '</small>' : '')) +
       U.fc('支払い / 回収', D.PAYS[d.pl.payS].n.replace('(T/T送金)', '') + ' / ' + D.PAYC[d.pl.payC].n) + U.fc('受渡 / 納期', d.pl.inco + ' / ' + (d.due != null ? E.dateShort(d.due) + 'まで' : D.DEADLINE[d.pl.deadline].n)) +
       U.fc('担当', h(st ? st.name : '—')) + U.fc('備え', (d.pl.hedge ? '為替予約 ' : '') + (d.pl.tradeIns ? '貿易保険 ' : '') + (!d.pl.hedge && !d.pl.tradeIns ? '<small>なし</small>' : '')) + '</div>';
-    s += '<div class="mt12">' + U.stepper(d) + '</div><div class="ct-x b6 mt8">' + U.phaseText(d) + '</div>';
+    s += '<div class="mt12">' + U.stepper(d) + '</div><div class="ct-x b6 mt8">' + U.phaseText(d) + '</div>' + (U.dealExtra ? U.dealExtra(d) : '');
 
     if (d.phase === 'approved') {
       const o = U.ord[id] = U.ord[id] || { spec: 'std', penalty: false, inspect: false, ship: 'std', cargoIns: true, sup: 1, lic: false, epa: false };
@@ -372,7 +374,7 @@
       let b = '<div style="padding-bottom:12px;margin-bottom:12px;border-bottom:1px dashed var(--rule-soft)"><div class="fx sb"><b class="mi">' + h(v.name) + '</b>' + U.chip(v.phase === 'build' ? '建設中 あと' + v.left + '週' : '操業中', v.phase === 'op' ? 'g' : '') + '</div><div class="form c3 mt8">' + U.fc('払込済み', yen(v.paid)) + U.fc(v.phase === 'op' ? '帳簿価額' : '総額', yen(v.phase === 'op' ? v.book : v.cost)) + U.fc('取込利益の累計', yen(v.income)) + '</div>';
       if (v.phase === 'build') b += '<div class="xs dim mt8 mb8">建設の監督</div><div class="seg">' + D.SUP.map((x, i) => '<button class="' + (v.sup === i ? 'on' : '') + '" data-a="invSup" data-id="' + v.id + '" data-v="' + i + '">' + x.n + '</button>').join('') + '</div><div class="xs dim mt8">立会いは週 ' + yen(v.cost * 0.0008) + '、定期確認は週 ' + yen(v.cost * 0.0002) + '。手を抜くと工費の超過が起きやすい。</div>';
       else b += '<div class="fx sb mt8"><span class="sm dim">次の取込 ' + E.dateShort(v.nextPay) + (v.impaired ? ' / 減損済み' : '') + '</span><button class="b sm" data-a="invSell" data-id="' + v.id + '">売却する<span class="num" style="font-weight:400">概算 ' + yen(E.invValue(v)) + '</span></button></div>';
-      return b + '</div>';
+      return b + (U.invMgmt ? U.invMgmt(v) : '') + '</div>';
     }).join('') : '<div class="empty" style="padding:6px 0">まだ投資先はない。</div>') + '</div></section>';
     return s;
   };

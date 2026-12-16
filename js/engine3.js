@@ -762,7 +762,7 @@
       if (v.phase === 'build') {
         const sc = v.sup === 0 ? 0 : v.cost * (v.sup === 1 ? 0.0002 : 0.0008);
         if (sc) { G.cash -= sc; G.fy.exp += sc; }
-        if (v.over < 2 && E.rnd() < 0.035 * v.h.risk * [1.3, 1, 0.55][v.sup]) { v.over++; E.ev('OVERRUN', { inv: v.id, pct: +E.rf(0.08, 0.22).toFixed(2) }); }
+        if (v.over < 2 && E.rnd() < 0.035 * v.h.risk * [1.3, 1, 0.55][v.sup] * (E.invSecond && E.invSecond(v) ? 0.6 : 1)) { v.over++; E.ev('OVERRUN', { inv: v.id, pct: +E.rf(0.08, 0.22).toFixed(2) }); }
         v.left--;
         const prog = 1 - v.left / v.build;
         [[0.5, 0.3], [1, 0.3]].forEach((a, i) => { if (!v.tr[i] && prog >= a[0]) { v.tr[i] = true; const amt = v.cost * a[1]; G.cash -= amt; v.paid += amt; } });
@@ -818,6 +818,7 @@
     E.tickStaff();
     E.tickInvest();
     E.tickBombs();
+    if (E.tick4) E.tick4();
     if (G.week > 8 && !G.pending.some(e => e.type === 'SHADY') && !G.bombs.some(b => b.k === 'SHADYR') && E.rnd() < 0.03) E.genShady();
     if (dt.wi % 12 === 0 && dt.wi !== 0) E.wl('第' + (dt.wi / 12) + '四半期が終了。今期の純利益は ' + E.yen(E.fyNet(G.fy), true) + '(目標 ' + E.yen(G.target) + ')', 'info', { tab: 'org', sub: 'pl' });
     E.save();

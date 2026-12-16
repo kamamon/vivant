@@ -15,7 +15,7 @@
     let s = '<p class="sm dim mb8">' + h(o.note || '手の空いている社員から選ぶ。') + '</p>';
     s += G.staff.map(st => {
       const t = E.busy(st);
-      return '<button class="card" data-a="pick" data-id="' + st.id + '"' + (t ? ' disabled' : '') + '><span class="t"><span>' + h(st.name) + (st.you ? '(あなた)' : '') + '</span>' + (o.stat ? '<span class="num">' + D.STAT_N[o.stat] + ' ' + st.st[o.stat] + '</span>' : '') + '</span><span class="s">' + (t ? E.taskLabel(t) + 'で不在(あと' + t.left + '週)' : '担当案件 ' + E.load(st) + ' / ' + E.cap(st) + '件') + '</span></button>';
+      return '<button class="card" data-a="pick" data-id="' + st.id + '"' + (t ? ' disabled' : '') + '><span class="t"><span>' + h(st.name) + (st.you ? '(あなた)' : '') + '</span>' + (o.stat ? '<span class="num">' + D.STAT_N[o.stat] + ' ' + st.st[o.stat] + '</span>' : '') + '</span><span class="s">' + (t ? E.taskLabel(t) + 'で不在' + E.taskLeft(t) : '担当案件 ' + E.load(st) + ' / ' + E.cap(st) + '件') + '</span></button>';
     }).join('');
     return { title: o.title || '担当者を選ぶ', body: s };
   };
@@ -107,7 +107,7 @@
     s += p.items.map(it => {
       const c = D.COMM[it.cid], q = E.quote(p, it.cid), m = G.px[it.cid].p, open = E.catOpen(c.cat), busy = E.itemBusy(p, it.cid);
       const other = G.partners.some(x => E.pOK(x) && x.role !== p.role && x.items.some(i => i.cid === it.cid));
-      return '<div class="fx" style="padding:7px 0;border-bottom:1px dashed var(--rule-soft)"><div class="f1"><b>' + c.n + '</b> <span class="num">' + E.usd(q.price) + '</span><span class="xs dim">/' + c.unit + '</span> <span class="xs num ' + (p.role === 'S' ? 'g' : 'dim') + '">相場比 ' + U.pctS(q.price / m - 1) + '</span><div class="xs dim num">1回 ' + E.qty(c, it.qty) + '(約' + yen(q.price * it.qty * G.fx.r / 1e4) + ')' + (busy ? '。' + busy : '') + '</div></div>' +
+      return '<div class="fx" style="padding:7px 0;border-bottom:1px dashed var(--rule-soft)">' + U.ci(it.cid, 's') + '<div class="f1"><b>' + c.n + '</b> <span class="num">' + E.usd(q.price) + '</span><span class="xs dim">/' + c.unit + '</span> <span class="xs num ' + (p.role === 'S' ? 'g' : 'dim') + '">相場比 ' + U.pctS(q.price / m - 1) + '</span><div class="xs dim num">1回 ' + E.qty(c, it.qty) + '(約' + yen(q.price * it.qty * G.fx.r / 1e4) + ')' + (busy ? '。' + busy : '') + '</div></div>' +
         (ok && open ? '<button class="b sm" data-a="planWith" data-pid="' + p.id + '" data-cid="' + it.cid + '"' + (other && !busy ? '' : ' disabled') + '>' + (other ? '計画' : (p.role === 'S' ? '販売先なし' : '仕入先なし')) + '</button>' : (open ? '' : U.chip('未解禁'))) + '</div>';
     }).join('');
 
@@ -135,6 +135,7 @@
         '<label class="xs dim">限度額<select data-c="limV" data-pid="' + pid + '">' + LIMITS.map(v => '<option value="' + v + '" ' + (st.limit === v ? 'selected' : '') + '>' + (v ? yen(v) : '設定しない') + '</option>').join('') + '</select></label></div>' +
         '<button class="b pri blk mt8" data-a="limit" data-pid="' + pid + '">' + ic('stamp') + 'この内容で与信を申請する</button>' +
         '<div class="xs dim mt8">' + yen(rk.limAuth) + 'まではあなたの決裁で通る。それを超える額は審査部が見て、適正額の1.25倍までしか認めない。</div>';
+      if (U.secBlock) s += U.secBlock(p);
       s += '<h3 class="sec">関係づくり</h3><div class="fx wrap">' +
         '<button class="b sm" data-a="entertain" data-pid="' + pid + '"' + (p.cd.ent > G.week ? ' disabled' : '') + '>会食・訪問で関係を深める<span class="num" style="font-weight:400">' + yen(E.entCost(p)) + '</span></button>' +
         '<button class="b sm" data-a="askRef" data-pid="' + pid + '"' + (p.rel >= 50 && p.cd.ref <= G.week ? '' : ' disabled') + '>別の会社を紹介してもらう</button>' +
@@ -181,7 +182,7 @@
     let s = '<p class="sm dim mb8">商社の仕事は、売りたい相手と買いたい相手を見つけるところから始まる。出会った相手の素性は、まだ何も分からない。</p>';
     Object.keys(E.PROSPECT).forEach(m => {
       const def = E.PROSPECT[m], on = st.m === m, cost = E.prospectCost(m, st);
-      s += '<button class="card ' + (on ? 'on' : '') + '" data-a="proM" data-m="' + m + '"><span class="t"><span>' + def.n + '</span><span class="num sm">' + (cost ? yen(cost) : '無料') + '・' + def.w + '週</span></span><span class="s">' + def.d + '</span></button>';
+      s += '<button class="card ' + (on ? 'on' : '') + '" data-a="proM" data-m="' + m + '"><span class="t"><span>' + def.n + '</span><span class="num sm">' + (cost ? yen(cost) : '無料') + '・' + E.prospectWeeks(m, st) + '週</span></span><span class="s">' + def.d + '</span></button>';
       if (!on) return;
       s += '<div style="padding:2px 0 12px 12px;border-left:4px solid var(--ink);margin:-7px 0 7px">';
       const roleSeg = '<div class="seg mt8">' + [['C', '販売先を探す'], ['S', '仕入先を探す']].map(x => '<button class="' + (st.role === x[0] ? 'on' : '') + '" data-a="proSet" data-k="role" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';

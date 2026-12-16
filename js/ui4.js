@@ -19,7 +19,7 @@
       const t = E.busy(st), ld = E.load(st), cp = E.cap(st), mk = st.morale < 30 ? 'bad' : st.morale < 50 ? 'warn' : '';
       s += '<section class="sh"><h2><span>' + h(st.name) + (st.you ? ' <span class="xs dim" style="font-family:var(--sans)">あなた</span>' : '') + '</span><span class="xs dim" style="font-family:var(--sans);font-weight:400">' + st.age + '歳 / ' + trait(st) + '</span></h2><div class="bd">' + stats(st) +
         '<div class="form c3 mt8">' + U.fc('担当案件', '<span class="' + (ld > cp ? 'r' : '') + '">' + ld + '</span> / ' + cp + '件') + U.fc('士気 ' + Math.round(st.morale), U.meter(st.morale, mk)) + U.fc('年俸', yen(st.sal)) + '</div>' +
-        '<div class="sm mt8 ' + (t ? 'w' : 'dim') + '">' + (t ? E.taskLabel(t) + 'で不在(あと' + t.left + '週)' : ld > cp ? '案件を抱えすぎている。ミスが増え、士気が下がっていく' : ld === 0 ? '手が空いている' : '案件を担当中') + '</div>' +
+        '<div class="sm mt8 ' + (t ? 'w' : 'dim') + '">' + (t ? E.taskLabel(t) + 'で不在' + E.taskLeft(t) : ld > cp ? '案件を抱えすぎている。ミスが増え、士気が下がっていく' : ld === 0 ? '手が空いている' : '案件を担当中') + '</div>' +
         '<div class="fx wrap mt8">' + (st.you ? '' : '<button class="b sm" data-a="talk" data-id="' + st.id + '"' + (st.cd.talk > G.week ? ' disabled' : '') + '>面談する</button>') +
         '<button class="b sm" data-a="train" data-id="' + st.id + '"' + (t ? ' disabled' : '') + '>研修に出す<span class="num" style="font-weight:400">60万円・2週</span></button>' +
         (st.you ? '' : '<button class="b sm" data-a="leave" data-id="' + st.id + '"' + (t ? ' disabled' : '') + '>休暇を与える<span class="num" style="font-weight:400">1週</span></button>') + '</div></div></section>';
@@ -30,7 +30,7 @@
     s += '<button class="b sm" data-a="recruit"' + ((G.cd.recruit || 0) > G.week ? ' disabled' : '') + '>中途採用の募集をかける<span class="num" style="font-weight:400">120万円</span></button>' +
       '<div class="xs dim mt8">監督が55以上で3件、78以上で4件の案件を同時に持てる。' + D.STATS.map(k => D.STAT_N[k] + ': ' + D.STAT_D[k]).join(' / ') + '</div></div></section>';
     const tk = G.tasks;
-    if (tk.length) s += '<section class="sh"><h2><span>進行中の仕事</span>' + ic('clock') + '</h2><div>' + tk.map(t => { const st = t.staffId ? E.S(t.staffId) : null; return '<div class="row"><div class="f1 sm">' + h(E.taskLabel(t)) + (st ? '<span class="dim">(' + h(st.name) + ')</span>' : '<span class="dim">(外部に依頼)</span>') + '</div><span class="xs dim num">あと' + t.left + '週</span></div>'; }).join('') + '</div></section>';
+    if (tk.length) s += '<section class="sh"><h2><span>進行中の仕事</span>' + ic('clock') + '</h2><div>' + tk.map(t => { const st = t.staffId ? E.S(t.staffId) : null; return '<div class="row"><div class="f1 sm">' + h(E.taskLabel(t)) + (st ? '<span class="dim">(' + h(st.name) + ')</span>' : '<span class="dim">(外部に依頼)</span>') + '</div><span class="xs dim num">' + (t.kind === 'second' ? '出向中' : 'あと' + t.left + '週') + '</span></div>'; }).join('') + '</div></section>';
     return s;
   }
   U.act.talk = function (d) { const r = E.talk(+d.id); U.done(r, '話を聞いた。士気が上がった'); U.render(); };
@@ -62,6 +62,7 @@
     s += '<section class="sh"><h2><span>たまった知見</span>' + ic('flag') + '</h2><div class="bd">' + Object.keys(D.CATS).map(c => '<div class="fx" style="padding:2px 0;' + (E.catOpen(c) ? '' : 'opacity:.45') + '"><span class="sm" style="width:9em">' + D.CATS[c].n + ' ' + Math.floor(G.know[c] || 0) + '</span>' + U.meter((G.know[c] || 0) * 5) + '</div>').join('') +
       '<div class="fx" style="padding:2px 0"><span class="sm" style="width:9em">契約ひな形 ' + G.clause + '</span>' + U.meter(G.clause * 20) + '</div><div class="xs dim mt8">案件レビューを締めるたびに、その分野の知見がたまる。トラブルが起きにくくなり、交渉が通りやすくなる。</div>' +
       '<div class="form c3 mt8">' + U.fc('完了した案件', G.stats.deals + '件') + U.fc('うち黒字', G.stats.wins + '件') + U.fc('貸倒れの累計', yen(G.stats.badDebt)) + U.fc('起案のレビュー', G.stats.reviews + '回') + U.fc('うち的確', G.stats.reviewsOK + '回') + U.fc('審査部の否決', G.stats.rejects + '回') + '</div></div></section>';
+    if (U.org4) s += U.org4();
     return s;
   }
 
@@ -121,6 +122,14 @@
       ['検疫', '食料は輸入国の検疫を通らなければ売れない。船積み前検査を付けておくと、落ちる危険が減る。'],
       ['ファクタリング', '入金待ちの売掛債権を、手数料を払って銀行に売る。すぐ現金になり、貸倒れの心配もなくなる。'],
       ['国のリスク区分', '市況タブの「国・地域」に201の国・地域がある。リスク区分はOECDのカントリーリスク分類(0〜7)。北朝鮮とは法令で取引が禁じられ、ロシア・ベラルーシには広い輸出入規制がある。']
+    ]));
+    s += sec('仕事の幅を広げる', dl([
+      ['入札', '案件タブの「商談」に、政府や大手企業の調達の公告が届く。仕入先を決め、狙う利益率から札の値段を決めて応札する。いちばん安い札が落札する。競合は締切の週の相場で札を入れるので、締切の週に、確定見積りを取って入れるのが堅い。落札すると履行保証を差し入れ、大きく遅れると没収される。'],
+      ['長期契約', '実績があり関係45以上の仕入先と販売先を組み合わせ、決まった数量を決まった間隔で流す。出荷のたびに発注まで自動で進み、順調な回はレビューも済む。市況連動なら値ざやはほぼ一定、固定価格なら相場しだいで利益が動く。'],
+      ['海外拠点', '市況タブの「国・地域」で、地域ごとに駐在員事務所を開ける。その地域の開拓と実査が安く早くなり、取引先の異変が耳に入り、入札の公告も増える。毎週の維持費がかかる。'],
+      ['保全', '取引先の画面で、連帯保証・担保・前払金の返還保証を求められる。応じてもらえれば焦げ付いたときに取り戻せ、与信の適正額も上がる。だますつもりの相手は、決して応じない。'],
+      ['取引先への貸付', '関係の深い取引先が、融資を頼んでくることがある。利息が入り関係も深まるが、資金繰りの苦しい相手ほど頼んでくる。担保を取るか、断るか。'],
+      ['投資先の経営', '事業投資の画面で、投資先に部下を出向させたり、増産に追加の資金を投じたりできる。出向者がいると建設の事故が減り、操業後は収益力が上がる。']
     ]));
     s += sec('昇進', '<p class="dim">' + D.RANKS.slice(1).map(r => '<b style="color:var(--ink)">' + r.n + '</b> ' + (r.need ? '累計 ' + yen(r.need) : '最初') + '。部下' + (r.staffMax - 1) + '人、案件決裁 ' + (r.dealAuth >= 9e9 ? '上限なし' : yen(r.dealAuth))).join('<br>') + '</p><p class="dim mt8">部長で金属・鉱物と機械・電子、本部長でエネルギーが解禁される。大口・資源ほど利幅は薄く、1回の失敗が重い。</p>');
     s += sec('データ', '<p class="dim mb8">進み具合は週を進めるたび、この端末のブラウザに自動で保存される。</p><button class="b sm red" data-a="wipeAsk">最初からやり直す</button>');

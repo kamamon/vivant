@@ -40,10 +40,17 @@
     bank: 'M3 9l9-5 9 5zM5 9v9M9.500 9v9M14.500 9v9M19 9v9M3 21h18M3 18h18',
     help: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.700.400-1 .900-1 1.700M12 16.500v.01'
   };
+  Object.assign(ICON, window.ICONS || {});
   const h = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const ic = (n, c) => '<svg class="ic ' + (c || '') + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + (ICON[n] || ICON.doc) + '"/></svg>';
   const yen = E.yen;
   U.h = h; U.ic = ic;
+  // 商材ごとのアイコンを、分野の色のタイルに載せる
+  U.ci = (cid, cls) => '<span class="ci c-' + D.COMM[cid].cat + (cls ? ' ' + cls : '') + '">' + ic('c_' + cid) + '</span>';
+  U.catIc = cat => '<span class="ci s c-' + cat + '">' + ic(D.CATS[cat].ic) + '</span>';
+  // 事案の種類ごとの印
+  U.EVI = { DELAY: 'clock', DELAYLATE: 'clock', HIKE: 'yen', QWARN: 'search', DEFECT: 'tools', CLAIM: 'scale', CUSTOMS: 'anchor', DAMAGE: 'ship', OVERDUE: 'yen', MISREMIT: 'bank', KICK: 'mask', CIRC: 'mask', SHADY: 'mask', BOMB: 'shield', COMPHIT: 'shield',
+    QUAR: 'leaf', SEIZE: 'lock', EXPHOLD: 'anchor', THIRDPAY: 'coins', DOCS: 'doc', CTRY: 'globe', SUPFAIL: 'factory', FRAUD: 'mask', QUIT: 'user', OVERRUN: 'factory', IMPAIR: 'factory', YEAREND: 'seal', LOANREQ: 'coins', TENDERRES: 'gavel' };
   U.fc = (l, v, cls) => '<div class="fc ' + (cls || '') + '"><span class="fl">' + l + '</span><span class="fv">' + v + '</span></div>';
   U.chip = (t, k) => '<span class="ch ' + (k || '') + '">' + t + '</span>';
   U.meter = (v, k) => '<div class="mtr ' + (k || '') + '"><i style="width:' + E.clamp(v, 0, 100) + '%"></i></div>';
@@ -217,7 +224,7 @@
       const ev = G.pending[0], v = E.evView(ev), n = G.pending.length;
       if (v.special === 'YEAREND') return wrap('', U.yearEnd(ev.d));
       if (v.special === 'DOCS') return wrap('warn', U.docsDlg(ev, n));
-      let s = (n > 1 ? '<div class="who">対応が必要な事案 残り' + n + '件</div>' : '') + '<h2>' + h(v.title) + '</h2>';
+      let s = '<span class="evi">' + ic(U.EVI[ev.type] || 'alert') + '</span>' + (n > 1 ? '<div class="who">対応が必要な事案 残り' + n + '件</div>' : '') + '<h2>' + h(v.title) + '</h2>';
       if (v.deal) { const d = E.DL(v.deal); if (d) s += '<div class="who">' + h(d.name) + ' / ' + h(E.P(d.sid).name) + ' から ' + h(E.P(d.cuid).name) + ' へ</div>'; }
       s += '<p>' + h(v.body) + '</p>';
       if (v.foot) s += '<p class="sm dim">' + h(v.foot) + '</p>';
@@ -235,7 +242,7 @@
   };
   U.docsDlg = function (ev, n) {
     const d = E.DL(ev.d.deal), docs = ev.d.docs, mk = U.docMarks, cnt = docs.filter(l => mk[l.k]).length, st = E.S(d.staffId);
-    let s = (n > 1 ? '<div class="who">対応が必要な事案 残り' + n + '件</div>' : '') + '<h2>船積書類の点検</h2><div class="who">' + h(d.name) + ' / ' + h(E.P(d.cuid).name) + '宛</div>' +
+    let s = '<span class="evi">' + ic('doc') + '</span>' + (n > 1 ? '<div class="who">対応が必要な事案 残り' + n + '件</div>' : '') + '<h2>船積書類の点検</h2><div class="who">' + h(d.name) + ' / ' + h(E.P(d.cuid).name) + '宛</div>' +
       '<p class="sm">L/C決済では、銀行は書類だけを見る。L/Cの条件と1か所でも食い違えば、支払いは止まる。' + h(st ? st.name : '担当者') + 'がそろえた書類を、銀行に出す前に見比べる。食い違っている行を押して印を付ける。</p>';
     s += docs.map(l => '<button class="card ' + (mk[l.k] ? 'on' : '') + '" style="padding:6px 10px;margin-bottom:5px" data-a="docMark" data-k="' + l.k + '"><span class="t sm"><span>' + l.doc + ' <span class="dim" style="font-weight:400">' + l.f + '</span></span><span class="xs ' + (mk[l.k] ? 'r' : 'dim') + '">' + (mk[l.k] ? '食い違い' : '') + '</span></span><span class="s num">L/C: ' + h(l.lc) + '<br>書類: <b style="color:var(--ink)">' + h(l.v) + '</b></span></button>').join('');
     s += '<button class="opt" data-a="docGo"><b>' + (cnt ? '印を付けた' + cnt + 'か所を直させて、銀行に出す' : '食い違いはない。このまま銀行に出す') + '</b><span>見落とせば入金が遅れ、手数料がかかる。見当違いの指摘は作り直しの手間になる</span></button>' +
@@ -280,7 +287,7 @@
     G.deals.forEach(d => {
       if (d.phase === 'approved') out.push({ k: 'warn', i: 'doc', t: '発注待ち: ' + d.name, s: '承認済み。仕様書・検品・船を決めて発注する', a: 'open', d: 'data-t="deal" data-id="' + d.id + '"' });
       else if (d.phase === 'review') out.push({ k: 'info', i: 'stamp', t: 'レビュー待ち: ' + d.name, s: '計画と実績を比べ、次に生かす', a: 'open', d: 'data-t="review" data-id="' + d.id + '"' });
-      else if (d.phase === 'collect' && E.colActs(d).length && !d.col.inst && !d.col.legal && !d.col.claim) out.push({ k: 'bad', i: 'yen', t: '入金遅延: ' + d.name, s: U.phaseText(d) + '。回収の手を打つ', a: 'open', d: 'data-t="deal" data-id="' + d.id + '"' });
+      else if (d.phase === 'collect' && d.overdue > 0 && E.colActs(d).length && !d.col.inst && !d.col.legal && !d.col.claim) out.push({ k: 'bad', i: 'yen', t: '入金遅延: ' + d.name, s: U.phaseText(d) + '。回収の手を打つ', a: 'open', d: 'data-t="deal" data-id="' + d.id + '"' });
     });
     G.props.forEach(p => { const s = E.S(p.staffId), c = D.COMM[p.pl.cid]; out.push({ k: 'info', i: 'user', t: '起案のレビュー: ' + (s ? s.name : '') + '(' + c.n + ')', s: '返事の期限 あと' + (p.until - G.week + 1) + '週', a: 'open', d: 'data-t="prop" data-id="' + p.id + '"' }); });
     G.inq.forEach(q => { const p = E.P(q.pid); if (p) out.push({ k: 'good', i: 'inbox', t: '引き合い: ' + p.name, s: D.COMM[q.cid].n + 'を' + (p.role === 'C' ? '相場より高く買いたい' : '相場より安く売りたい') + '。あと' + (q.until - G.week + 1) + '週' + (q.isNew ? '。面識のない相手' : ''), a: 'open', d: 'data-t="partner" data-id="' + p.id + '"' }); });
@@ -308,7 +315,7 @@
         '</div><div class="bd xs dim">ひととおり終えると、本部から特別予算が出る。くわしい説明は組織タブの「手引き」に。</div></section>';
     }
     const td = U.todos();
-    s += '<section class="sh"><h2><span>やること</span>' + ic('flag') + '</h2><div>' + (td.length ? td.map(t => '<button class="row" data-a="' + t.a + '" ' + t.d + '><span class="' + (t.k === 'bad' ? 'r' : t.k === 'warn' ? 'w' : t.k === 'good' ? 'g' : 'dim') + '">' + ic(t.i) + '</span><div class="f1"><div class="t">' + h(t.t) + '</div><div class="s">' + h(t.s) + '</div></div>' + ic('go', 'go') + '</button>').join('') : '<div class="empty">急ぎの用件はない。週を進めるか、新しい取引先を探しに行こう。</div>') + '</div></section>';
+    s += '<section class="sh"><h2><span>やること</span>' + ic('flag') + '</h2><div>' + (td.length ? td.map(t => '<button class="row" data-a="' + t.a + '" ' + t.d + '><span class="ti ' + (t.k === 'bad' ? 'r' : t.k === 'warn' ? 'w' : t.k === 'good' ? 'g' : '') + '">' + ic(t.i) + '</span><div class="f1"><div class="t">' + h(t.t) + '</div><div class="s">' + h(t.s) + '</div></div>' + ic('go', 'go') + '</button>').join('') : '<div class="empty">急ぎの用件はない。週を進めるか、新しい取引先を探しに行こう。</div>') + '</div></section>';
     if (G.wlog.length) s += '<section class="sh"><h2><span>今週の動き</span>' + ic('clock') + '</h2><div>' + G.wlog.map(w => {
       const a = w.ref ? (w.ref.d ? 'data-a="open" data-t="deal" data-id="' + w.ref.d + '"' : w.ref.p ? 'data-a="open" data-t="partner" data-id="' + w.ref.p + '"' : w.ref.tab ? 'data-a="tab" data-t="' + w.ref.tab + '"' + (w.ref.sub ? ' data-sub="' + w.ref.sub + '"' : '') : '') : '';
       return (a ? '<button class="row" ' + a + '>' : '<div class="row">') + '<span class="dot ' + w.k + '"></span><div class="f1 sm">' + h(w.t) + '</div>' + (a ? ic('go', 'go') : '') + (a ? '</button>' : '</div>');
@@ -325,10 +332,10 @@
     let s = seg + '<section class="sh"><h2><span>為替</span>' + ic('yen') + '</h2><div class="row"><div class="f1"><div class="t num">1ドル = ' + G.fx.r.toFixed(2) + '円</div><div class="s">前週比 <span class="' + (fc > 0 ? 'w' : 'g') + ' num">' + (fc > 0 ? '円安 ' : '円高 ') + Math.abs(fc * 100).toFixed(1) + '%</span>。円安は輸入の仕入れを高く、輸出の売上を大きくする</div></div>' + U.spark(fh.slice(-24), 84, 30) + '</div></section>';
     Object.keys(D.CATS).forEach(cat => {
       const c0 = D.CATS[cat], open = E.catOpen(cat);
-      s += '<section class="sh"' + (open ? '' : ' style="opacity:.62"') + '><h2><span>' + c0.n + '</span>' + (open ? ic(c0.ic) : '<span class="ch">' + D.RANKS[c0.rank].n + 'から扱える</span>') + '</h2><div>' +
+      s += '<section class="sh"' + (open ? '' : ' style="opacity:.62"') + '><h2><span>' + c0.n + '</span>' + (open ? U.catIc(cat) : '<span class="ch">' + D.RANKS[c0.rank].n + 'から扱える</span>') + '</h2><div>' +
         D.COMMS.filter(c => c.cat === cat).map(c => {
           const p = G.px[c.id], ch = E.chg(c.id, 1);
-          return '<button class="row" data-a="open" data-t="comm" data-k="' + c.id + '"><div class="f1"><div class="t">' + c.n + '</div><div class="s num">' + E.usd(p.p) + ' / ' + c.unit + '</div></div><span class="num sm ' + (ch > 0.0005 ? 'g' : ch < -0.0005 ? 'r' : 'dim') + '" style="width:4.2em;text-align:right">' + U.pctS(ch) + '</span>' + U.spark(p.h.slice(-24), 70, 26) + '</button>';
+          return '<button class="row" data-a="open" data-t="comm" data-k="' + c.id + '">' + U.ci(c.id) + '<div class="f1"><div class="t">' + c.n + '</div><div class="s num">' + E.usd(p.p) + ' / ' + c.unit + '</div></div><span class="num sm ' + (ch > 0.0005 ? 'g' : ch < -0.0005 ? 'r' : 'dim') + '" style="width:4.2em;text-align:right">' + U.pctS(ch) + '</span>' + U.spark(p.h.slice(-24), 70, 26) + '</button>';
         }).join('') + '</div></section>';
     });
     return s;
@@ -336,7 +343,7 @@
   U.SHEET.comm = function (cid) {
     const G = E.G, c = D.COMM[cid], p = G.px[cid], open = E.catOpen(c.cat);
     const hi = Math.max.apply(null, p.h), lo = Math.min.apply(null, p.h);
-    let s = '<div class="form c3">' + U.fc('現在値', E.usd(p.p) + '<small> /' + c.unit + '</small>') + U.fc('前週比', '<span class="' + (E.chg(cid, 1) >= 0 ? 'g' : 'r') + '">' + U.pctS(E.chg(cid, 1)) + '</span>') + U.fc('12週前比', '<span class="' + (E.chg(cid, 12) >= 0 ? 'g' : 'r') + '">' + U.pctS(E.chg(cid, 12)) + '</span>') +
+    let s = '<div class="fx mb8">' + U.ci(cid) + '<div class="sm dim">' + D.CATS[c.cat].n + '</div></div><div class="form c3">' + U.fc('現在値', E.usd(p.p) + '<small> /' + c.unit + '</small>') + U.fc('前週比', '<span class="' + (E.chg(cid, 1) >= 0 ? 'g' : 'r') + '">' + U.pctS(E.chg(cid, 1)) + '</span>') + U.fc('12週前比', '<span class="' + (E.chg(cid, 12) >= 0 ? 'g' : 'r') + '">' + U.pctS(E.chg(cid, 12)) + '</span>') +
       U.fc('48週の高値', E.usd(hi)) + U.fc('48週の安値', E.usd(lo)) + U.fc('値動きの荒さ', c.vol >= 3 ? '大きい' : c.vol >= 1.5 ? '中くらい' : '小さい') +
       U.fc('生産・集荷', c.lead + '週') + U.fc('品質要求', c.qs >= 0.8 ? '厳しい' : c.qs >= 0.5 ? '普通' : 'ゆるい') + U.fc('運賃負担', c.fr >= 1.5 ? '重い' : c.fr >= 0.5 ? '普通' : '軽い') + '</div>';
     s += '<div class="mt8" style="border:1px solid var(--rule-soft);padding:6px">' + U.spark(p.h, 320, 90).replace('width="320"', 'width="100%" preserveAspectRatio="none"') + '<div class="xs dim rt">過去48週</div></div>';
@@ -357,6 +364,7 @@
     G.partners.forEach(p => { if (E.pOK(p)) cnt[p.country] = (cnt[p.country] || 0) + 1; });
     let s = '<select class="mb8" data-c="wreg" aria-label="地域">' + D.REGION_ORDER.map(r => '<option value="' + r + '" ' + (U.wreg === r ? 'selected' : '') + '>' + D.REGION[r] + '(' + D.COUNTRIES.filter(k => k.region === r).length + ')</option>').join('') + '</select>';
     const ks = D.COUNTRIES.filter(k => k.region === U.wreg).slice().sort((a, b) => b.size - a.size || a.cat - b.cat);
+    if (U.officeBlock) s += U.officeBlock(U.wreg);
     s += '<section class="sh"><h2><span>' + D.REGION[U.wreg] + '</span>' + ic('globe') + '</h2><div>' + ks.map(k => {
       const rx = D.RX[k.id];
       return '<button class="row" data-a="open" data-t="ctry" data-k="' + k.id + '"><div class="f1"><div class="t">' + k.n + (cnt[k.id] ? ' ' + U.chip('取引先 ' + cnt[k.id], 'gr') : '') + (rx ? ' ' + U.chip(rx.all ? '取引禁止' : '輸出入規制', 'r') : '') + '</div><div class="s">' + (k.id === 'JP' ? '本国' : '日本から' + E.transit('JP', k.id) + '週') + (k.sells.length ? ' / ' + k.sells.slice(0, 3).map(c => D.COMM[c].n).join('・') : '') + '</div></div><span class="xs num ' + U.riskCls(k) + '" style="white-space:nowrap">' + E.catLabel(k) + '</span>' + ic('go', 'go') + '</button>';
@@ -384,11 +392,11 @@
 
   /* ---------- はじまり ---------- */
   U.startScreen = function () {
-    return '<div class="start"><h1>商事の<br>仕事</h1><p class="lead">総合商社の営業課長になり、取引先を探し、信用を調べ、案件を組み、発注し、現場を監督し、代金を回収する。世界を相手にした商いの実務を、最初から最後まで自分の手で。</p>' +
+    return '<div class="start"><img class="logo" src="icons/icon-192.png" width="76" height="76" alt=""><h1>商事の<br>仕事</h1><p class="lead">総合商社の営業課長になり、取引先を探し、信用を調べ、案件を組み、発注し、現場を監督し、代金を回収する。世界を相手にした商いの実務を、最初から最後まで自分の手で。</p>' +
       '<ul class="flow"><li>開拓</li><li>信用調査</li><li>与信</li><li>計画・稟議</li><li>発注</li><li>監督</li><li>回収</li><li>レビュー</li></ul>' +
       '<div class="desk"><label for="co">会社の名前</label><input id="co" type="text" maxlength="12" value="蒼穹商事"><label for="pn">あなたの名前</label><input id="pn" type="text" maxlength="10" value="">' +
       '<button class="b pri blk mt12" data-a="start">着任する</button>' + (E.hasSave() ? '<button class="b blk mt8" data-a="resume">続きから始める</button>' : '') + '</div>' +
-      '<p class="fine">登場する企業・国・人物はすべて架空です。進み具合はこの端末に自動で保存されます。</p></div>';
+      '<p class="fine">国と地域は現実のもの、登場する企業と人物はすべて架空です。進み具合はこの端末に自動で保存されます。</p></div>';
   };
   U.act.start = function () {
     const co = (document.getElementById('co').value || '').trim() || '蒼穹商事', pn = (document.getElementById('pn').value || '').trim() || '主人公';
