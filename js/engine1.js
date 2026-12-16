@@ -97,7 +97,7 @@
     G.ms[k] = true; E.repUp(1);
     if (D.MISSIONS.every(m => G.ms[m.k])) {
       G.msDone = true; G.cash += 300; G.fy.other += 300;
-      E.wl('新任課長の手引きをすべて達成。本部から特別予算300万円が出た', 'good');
+      E.wl('着任の手引きをすべて達成。本部から特別予算300万円が出た', 'good');
     }
   };
 

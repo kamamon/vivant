@@ -126,7 +126,7 @@
   U.act.close = () => U.close();
   U.act.closeAll = () => { U.sheets = []; U.render(); };
   U.act.open = d => U.open(d.t, d.id ? +d.id : (d.k || null));
-  U.act.tab = d => { U.tab = d.t; if (d.sub) U.sub[d.t] = d.sub; U.sheets = []; U.render(); window.scrollTo(0, 0); };
+  U.act.tab = d => { let t = d.t, sub = d.sub; if (t === 'deals' && sub === 'inv') t = 'biz'; U.tab = t; if (sub) U.sub[t] = sub; U.sheets = []; U.render(); window.scrollTo(0, 0); };
   U.act.sub = d => { U.sub[d.t] = d.v; U.render(); };
   U.act.exp = d => { U.exp[d.k] = !U.exp[d.k]; U.render(); };
   U.act.dlgClose = () => { U.dialog = null; U.render(); };
@@ -170,7 +170,7 @@
   };
   U.nav = function () {
     const c = U.counts();
-    const tabs = [['home', 'ホーム', 'home', 0], ['partners', '取引先', 'partners', c.partners], ['deals', '案件', 'deals', c.deals], ['market', '市況', 'market', 0], ['org', '組織', 'org', 0]];
+    const tabs = [['home', 'ホーム', 'home', 0], ['partners', '取引先', 'partners', c.partners], ['deals', '案件', 'deals', c.deals], ['biz', '事業', 'crane', c.biz || 0], ['market', '市況', 'market', 0], ['org', '組織', 'org', 0]];
     return '<nav class="nav">' + tabs.map(t => '<button class="nt ' + (U.tab === t[0] ? 'on' : '') + '" data-a="tab" data-t="' + t[0] + '"' + (U.tab === t[0] ? ' aria-current="page"' : '') + '>' + ic(t[2]) + '<span>' + t[1] + '</span>' + (t[3] ? '<span class="bdg">' + t[3] + '</span>' : '') + '</button>').join('') + '</nav>';
   };
   U.fab = function () {
@@ -224,12 +224,13 @@
       const ev = G.pending[0], v = E.evView(ev), n = G.pending.length;
       if (v.special === 'YEAREND') return wrap('', U.yearEnd(ev.d));
       if (v.special === 'DOCS') return wrap('warn', U.docsDlg(ev, n));
-      let s = '<span class="evi">' + ic(U.EVI[ev.type] || 'alert') + '</span>' + (n > 1 ? '<div class="who">対応が必要な事案 残り' + n + '件</div>' : '') + '<h2>' + h(v.title) + '</h2>';
+      let s = '<span class="evi">' + ic((ev.type === 'PJ' ? U.EVI_PJ[ev.d.k] : U.EVI[ev.type]) || 'alert') + '</span>' + (n > 1 ? '<div class="who">対応が必要な事案 残り' + n + '件</div>' : '') + '<h2>' + h(v.title) + '</h2>';
       if (v.deal) { const d = E.DL(v.deal); if (d) s += '<div class="who">' + h(d.name) + ' / ' + h(E.P(d.sid).name) + ' から ' + h(E.P(d.cuid).name) + ' へ</div>'; }
       s += '<p>' + h(v.body) + '</p>';
       if (v.foot) s += '<p class="sm dim">' + h(v.foot) + '</p>';
       s += v.opts.map((o, i) => '<button class="opt" data-a="ev" data-i="' + i + '"><b>' + h(o.l) + '</b>' + (o.h ? '<span>' + h(o.h) + '</span>' : '') + '</button>').join('');
       if (v.deal && v.opts.length > 1) s += '<div class="mt8 rt"><button class="b sm" data-a="evPeek" data-id="' + v.deal + '">決める前に案件を見る</button></div>';
+      if (v.pj && v.opts.length > 1) s += '<div class="mt8 rt"><button class="b sm" data-a="evPeekPj" data-id="' + v.pj + '">決める前に事業を見る</button></div>';
       return wrap(v.kind, s);
     }
     if (U.dialog) {
@@ -277,6 +278,7 @@
       const rk = D.RANKS[x.promo], cats = Object.keys(D.CATS).filter(c => D.CATS[c].rank === x.promo).map(c => D.CATS[c].n);
       s += '<div class="note"><b class="mi">辞令: ' + rk.n + 'に任ずる</b><br>案件の決裁権限 ' + yen(rk.dealAuth >= 9e9 ? null : rk.dealAuth).replace('—', '上限なし') + '、部下は' + (rk.staffMax - 1) + '人まで。資金 ' + yen(rk.grant) + ' の配賦を受けた。' + (cats.length ? cats.join('と') + 'の取り扱いが解禁された。' : '') + (x.promo === 5 ? 'ついに頂点に立った。ここからは思うままに会社を動かせる。' : '') + '</div>';
     }
+    if (!x.promo && x.ps && U.promoLine) s += U.promoLine(x.ps);
     if (!x.over) s += '<p class="sm dim">来期の目標は ' + yen(x.newTarget) + '。採用候補が3名、組織タブに届いている。</p>';
     return s + '<button class="opt" data-a="ev" data-i="0"><b>' + (x.over ? '結果を受け止める' : '新年度を始める') + '</b></button>';
   };
@@ -310,14 +312,14 @@
     if (G.pending.length) s += '<section class="sh alert"><h2><span>対応が必要な事案 ' + G.pending.length + '件</span>' + ic('alert') + '</h2><div class="bd"><button class="b red blk" data-a="next">内容を見て対応する</button></div></section>';
     if (!G.msDone) {
       const cur = D.MISSIONS.find(m => !G.ms[m.k]), done = D.MISSIONS.filter(m => G.ms[m.k]).length;
-      s += '<section class="sh"><h2><span>新任課長の手引き</span><span class="xs dim num" style="font-family:var(--sans)">' + done + ' / ' + D.MISSIONS.length + '</span></h2><div>' +
+      s += '<section class="sh"><h2><span>着任の手引き</span><span class="xs dim num" style="font-family:var(--sans)">' + done + ' / ' + D.MISSIONS.length + '</span></h2><div>' +
         D.MISSIONS.map((m, i) => '<div class="row c"' + (m === cur ? ' style="background:var(--paper-2)"' : '') + '><span class="num dim" style="width:1.2em">' + (i + 1) + '</span><div class="f1"><div class="t ' + (G.ms[m.k] ? 'dim' : '') + '">' + m.t + '</div>' + (m === cur ? '<div class="s">' + m.h + '</div>' : '') + '</div>' + (G.ms[m.k] ? '<span class="g">' + ic('check') + '</span>' : '') + '</div>').join('') +
         '</div><div class="bd xs dim">ひととおり終えると、本部から特別予算が出る。くわしい説明は組織タブの「手引き」に。</div></section>';
     }
     const td = U.todos();
     s += '<section class="sh"><h2><span>やること</span>' + ic('flag') + '</h2><div>' + (td.length ? td.map(t => '<button class="row" data-a="' + t.a + '" ' + t.d + '><span class="ti ' + (t.k === 'bad' ? 'r' : t.k === 'warn' ? 'w' : t.k === 'good' ? 'g' : '') + '">' + ic(t.i) + '</span><div class="f1"><div class="t">' + h(t.t) + '</div><div class="s">' + h(t.s) + '</div></div>' + ic('go', 'go') + '</button>').join('') : '<div class="empty">急ぎの用件はない。週を進めるか、新しい取引先を探しに行こう。</div>') + '</div></section>';
     if (G.wlog.length) s += '<section class="sh"><h2><span>今週の動き</span>' + ic('clock') + '</h2><div>' + G.wlog.map(w => {
-      const a = w.ref ? (w.ref.d ? 'data-a="open" data-t="deal" data-id="' + w.ref.d + '"' : w.ref.p ? 'data-a="open" data-t="partner" data-id="' + w.ref.p + '"' : w.ref.tab ? 'data-a="tab" data-t="' + w.ref.tab + '"' + (w.ref.sub ? ' data-sub="' + w.ref.sub + '"' : '') : '') : '';
+      const a = w.ref ? (w.ref.d ? 'data-a="open" data-t="deal" data-id="' + w.ref.d + '"' : w.ref.p ? 'data-a="open" data-t="partner" data-id="' + w.ref.p + '"' : w.ref.pj ? 'data-a="open" data-t="pj" data-id="' + w.ref.pj + '"' : w.ref.tab ? 'data-a="tab" data-t="' + w.ref.tab + '"' + (w.ref.sub ? ' data-sub="' + w.ref.sub + '"' : '') : '') : '';
       return (a ? '<button class="row" ' + a + '>' : '<div class="row">') + '<span class="dot ' + w.k + '"></span><div class="f1 sm">' + h(w.t) + '</div>' + (a ? ic('go', 'go') : '') + (a ? '</button>' : '</div>');
     }).join('') + '</div></section>';
     s += '<section class="sh"><h2><span>ニュース</span>' + ic('news') + '</h2><div>' + (G.news.length ? G.news.slice(0, 7).map(n => '<div class="row"><span class="dot ' + (n.k === 'bad' ? 'bad' : n.k === 'up' ? 'good' : n.k === 'down' ? 'warn' : 'info') + '"></span><div class="f1 sm">' + h(n.t) + ' <span class="dim xs num">' + E.dateShort(n.w) + '</span></div></div>').join('') : '<div class="empty">まだニュースはない。</div>') + '</div></section>';
@@ -391,18 +393,27 @@
   U.act.tripTo = function (d) { U.pro.m = 'trip'; U.pro.country = d.k; U.pro.reg = D.CTRY[d.k].region; U.sheets = []; U.open('prospect', null); };
 
   /* ---------- はじまり ---------- */
+  // 着任の条件の要約。選び直すたびに、画面を描き直さずにここだけ書き換える
+  U.startNote = function (r, bk) {
+    const rk = D.RANKS[r], b = E.budgetDef(bk), secs = D.SECT_ORDER.filter(k => D.SECT[k].rank <= r).map(k => D.SECT[k].n);
+    return '資金 ' + yen(D.START_CASH[r] * b.m) + '、年の利益目標 ' + yen(rk.target * b.t) + '、部下' + (D.START_STAFF[r] - 1) + '人。' + b.d + '扱える事業: ' + secs.join('、') + '。';
+  };
+  U.chg.sopt = function () { const sr = document.getElementById('sr'), sb = document.getElementById('sb'), el = document.getElementById('ss'); if (sr && sb && el) el.textContent = U.startNote(+sr.value, sb.value); };
   U.startScreen = function () {
-    return '<div class="start"><img class="logo" src="icons/icon-192.png" width="76" height="76" alt=""><h1>商事の<br>仕事</h1><p class="lead">総合商社の営業課長になり、取引先を探し、信用を調べ、案件を組み、発注し、現場を監督し、代金を回収する。世界を相手にした商いの実務を、最初から最後まで自分の手で。</p>' +
+    return '<div class="start"><img class="logo" src="icons/icon-192.png" width="76" height="76" alt=""><h1>商事の<br>仕事</h1><p class="lead">総合商社に着任し、取引先を探し、信用を調べ、案件を組み、発注し、現場を監督し、代金を回収する。ビル、倉庫、発電所、船、まちづくり、原子力の事業も、企画から建設の監督まで自分の手で。</p>' +
       '<ul class="flow"><li>開拓</li><li>信用調査</li><li>与信</li><li>計画・稟議</li><li>発注</li><li>監督</li><li>回収</li><li>レビュー</li></ul>' +
       '<div class="desk"><label for="co">会社の名前</label><input id="co" type="text" maxlength="12" value="蒼穹商事"><label for="pn">あなたの名前</label><input id="pn" type="text" maxlength="10" value="">' +
+      '<label for="sr">着任する役職</label><select id="sr" data-c="sopt">' + D.RANKS.slice(1).map(r => '<option value="' + r.id + '">' + r.n + '</option>').join('') + '</select>' +
+      '<label for="sb">予算の規模</label><select id="sb" data-c="sopt">' + D.BUDGETS.map(b => '<option value="' + b.k + '"' + (b.k === 'm' ? ' selected' : '') + '>' + b.n + '</option>').join('') + '</select><p class="xs" id="ss" style="margin:8px 0 0;color:var(--ink-2)">' + U.startNote(1, 'm') + '</p>' +
       '<button class="b pri blk mt12" data-a="start">着任する</button>' + (E.hasSave() ? '<button class="b blk mt8" data-a="resume">続きから始める</button>' : '') + '</div>' +
       '<p class="fine">国と地域は現実のもの、登場する企業と人物はすべて架空です。進み具合はこの端末に自動で保存されます。</p></div>';
   };
   U.act.start = function () {
     const co = (document.getElementById('co').value || '').trim() || '蒼穹商事', pn = (document.getElementById('pn').value || '').trim() || '主人公';
-    E.newGame({ company: co, player: pn }); E.save(); U.tab = 'home'; U.sheets = [];
+    const sr = document.getElementById('sr'), sb = document.getElementById('sb'), rank = sr ? +sr.value : 1;
+    const G0 = E.newGame({ company: co, player: pn, rank, budget: sb ? sb.value : 'm' }); E.save(); U.tab = 'home'; U.sheets = [];
     U.render(); window.scrollTo(0, 0);
-    U.say({ title: '辞令', body: '<p><b>' + h(pn) + '</b> 殿</p><p>' + h(co) + ' ' + D.RANKS[1].unit + ' 課長に任ずる。</p><p class="sm">部下は2人。前任者から仕入先3社と販売先3社を引き継いだ。まずはホームの「新任課長の手引き」に沿って、最初の1件をまとめよう。週を進めるのは右下のボタン。</p>', btns: [{ l: '仕事を始める', a: 'dlgClose', cls: 'pri' }] });
+    U.say({ title: '辞令', body: '<p><b>' + h(pn) + '</b> 殿</p><p>' + h(co) + ' ' + D.RANKS[rank].unit + ' ' + D.RANKS[rank].n + 'に任ずる。</p><p class="sm">部下は' + (G0.staff.length - 1) + '人。前任者から取引先' + G0.partners.length + '社を引き継いだ。手元の資金は ' + yen(G0.cash) + '、今期の利益目標は ' + yen(G0.target) + '。まずはホームの「着任の手引き」に沿って、最初の1件をまとめよう。週を進めるのは右下のボタン。</p>', btns: [{ l: '仕事を始める', a: 'dlgClose', cls: 'pri' }] });
   };
   U.act.resume = function () { if (E.loadSave()) { U.tab = 'home'; U.evOpen = false; U.render(); } else U.tip('保存データを読み込めませんでした', 'warn'); };
 

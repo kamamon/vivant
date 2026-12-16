@@ -13,7 +13,8 @@
   U.TABS.deals = function () {
     const G = E.G, f = U.sub.deals;
     const live = G.deals.filter(d => d.phase !== 'done' && d.phase !== 'cancelled');
-    const seg = [['live', '進行中 ' + live.length], ['props', '商談 ' + (G.props.length + G.tenders.filter(t => t.st === 'open').length)], ['inv', '事業投資'], ['done', '完了']];
+    const seg = [['live', '進行中 ' + live.length], ['props', '商談 ' + (G.props.length + G.tenders.filter(t => t.st === 'open').length)], ['done', '完了']];
+    if (f === 'inv') { U.sub.deals = 'live'; return U.TABS.deals(); }
     let s = '<div class="seg mat">' + seg.map(x => '<button class="' + (f === x[0] ? 'on' : '') + '" data-a="sub" data-t="deals" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
     if (f === 'live') {
       s += '<button class="b go blk mb8" data-a="planNew">' + ic('plus') + '新しい案件を計画する</button>' +

@@ -10,7 +10,7 @@
     const G = E.G, f = U.sub.org;
     const seg = [['staff', '社員'], ['pl', '決算'], ['rules', 'ルール'], ['help', '手引き']];
     let s = '<div class="seg mat">' + seg.map(x => '<button class="' + (f === x[0] ? 'on' : '') + '" data-a="sub" data-t="org" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
-    return s + (f === 'pl' ? plTab() : f === 'rules' ? rulesTab() : f === 'help' ? helpTab() : staffTab());
+    return s + (f === 'pl' ? (U.promoBlock ? U.promoBlock() : '') + plTab() : f === 'rules' ? rulesTab() : f === 'help' ? helpTab() : staffTab());
   };
 
   function staffTab() {
@@ -49,7 +49,7 @@
     let s = '<section class="sh"><h2><span>' + rk.n + '</span><span class="xs dim" style="font-family:var(--sans);font-weight:400">' + rk.unit + '</span></h2><div class="bd"><div class="form c3">' +
       U.fc('案件の決裁', rk.dealAuth >= 9e9 ? '上限なし' : yen(rk.dealAuth)) + U.fc('与信の決裁', rk.limAuth >= 9e9 ? '上限なし' : yen(rk.limAuth)) + U.fc('投資の決裁', rk.invAuth >= 9e9 ? '上限なし' : yen(rk.invAuth)) +
       U.fc('借入枠', yen(G.line)) + U.fc('回せる資金', yen(E.fundsFree())) + U.fc('扱える分野', '<small>' + Object.keys(D.CATS).filter(E.catOpen).map(c => D.CATS[c].n).join('・') + '</small>') + '</div>';
-    if (next) s += '<div class="mt12 sm"><b>' + next.n + 'への昇進</b> 累計の純利益 <span class="num">' + yen(G.cum) + ' / ' + yen(next.need) + '</span></div>' + U.meter(E.clamp(G.cum / next.need, 0, 1) * 100) + '<div class="xs dim mt8">累計が届いた年度の評価がB以上なら、辞令が出る。' + Object.keys(D.CATS).filter(c => D.CATS[c].rank === next.id).map(c => D.CATS[c].n).join('と') + (Object.keys(D.CATS).some(c => D.CATS[c].rank === next.id) ? 'が解禁される。' : '') + '</div>';
+    if (next) { const up = Object.keys(D.CATS).filter(c => D.CATS[c].rank === next.id).map(c => D.CATS[c].n).join('と'), sx = D.SECT_ORDER.filter(k => D.SECT[k].rank === next.id).map(k => D.SECT[k].n).join('と'); s += '<div class="xs dim mt12">' + next.n + 'に上がると、案件・与信・投資の決裁が広がり、扱える事業の規模も大きくなる。' + (up ? up + 'の商材が解禁される。' : '') + (sx ? sx + 'の事業が解禁される。' : '') + '</div>'; }
     else s += '<div class="note mt8">頂点に立った。累計の純利益 ' + yen(G.cum) + '。</div>';
     s += '</div></section>';
     s += '<section class="sh"><h2><span>' + E.fyLabel() + 'の損益</span><span class="xs dim num" style="font-family:var(--sans);font-weight:400">第' + E.date().q + '四半期</span></h2><div class="bd"><table class="tb">' +
@@ -131,7 +131,15 @@
       ['取引先への貸付', '関係の深い取引先が、融資を頼んでくることがある。利息が入り関係も深まるが、資金繰りの苦しい相手ほど頼んでくる。担保を取るか、断るか。'],
       ['投資先の経営', '事業投資の画面で、投資先に部下を出向させたり、増産に追加の資金を投じたりできる。出向者がいると建設の事故が減り、操業後は収益力が上がる。']
     ]));
-    s += sec('昇進', '<p class="dim">' + D.RANKS.slice(1).map(r => '<b style="color:var(--ink)">' + r.n + '</b> ' + (r.need ? '累計 ' + yen(r.need) : '最初') + '。部下' + (r.staffMax - 1) + '人、案件決裁 ' + (r.dealAuth >= 9e9 ? '上限なし' : yen(r.dealAuth))).join('<br>') + '</p><p class="dim mt8">部長で金属・鉱物と機械・電子、本部長でエネルギーが解禁される。大口・資源ほど利幅は薄く、1回の失敗が重い。</p>');
+    s += sec('いろいろな業種の事業', dl([
+      ['事業タブ', '建設・不動産、倉庫・物流、電力、船舶・海運、まちづくり、原子力。業種と型、国、規模を選んで、自分で企画を立ち上げる。'],
+      ['段取り', '調査、用地、許認可、設計、売り先の内定、契約先の選定、資金の手当て、着工の決裁。段階ごとに選んだことが、あとの工事と収益に効いてくる。'],
+      ['契約先を選ぶ', '施工会社、造船所、EPC業者。安い見積りには訳がある。身元と実績を調べ、総価請負か実費精算か、履行保証や遅延損害金を付けるかを決める。'],
+      ['予算', '着工の決裁で、予備費を含めた予算を決める。自分の投資決裁を超える額は、投資委員会が見る。超過すれば追加の予算を願い出ることになる。'],
+      ['建設の監督', '工程、費用、品質、安全。検査の節目で見逃した不具合は、完成後に出てくる。工期を詰めさせると事故が増え、重大な事故は発注者の責任も問われる。'],
+      ['稼ぎ方', '建てて貸す(賃料)、建てて売る(分譲・再開発)、発電して売る、船を貸し出す、請け負って造る。持ち続けて毎期の収益を取るか、売って利益を確定するか。']
+    ]));
+    s += sec('昇進', '<p class="dim mb8">昇進は年度末の審査で決まる。利益、年度の評価、評判、事業の幅、大型案件、取引網、人材、規律と安全。この8つの成果を合わせて' + E.PROMO_PASS + '点以上で、次の役職に上がる。利益だけを積んでも届かず、利益が少し足りなくても、ほかの成果で補える。内訳は「決算」の「昇進の審査」で見られる。</p><p class="dim">' + D.RANKS.slice(1).map(r => '<b style="color:var(--ink)">' + r.n + '</b> ' + (r.need ? '利益の目安は累計 ' + yen(r.need) : '最初') + '。部下' + (r.staffMax - 1) + '人、案件決裁 ' + (r.dealAuth >= 9e9 ? '上限なし' : yen(r.dealAuth))).join('<br>') + '</p><p class="dim mt8">部長で金属・鉱物と機械・電子、本部長でエネルギーが解禁される。大口・資源ほど利幅は薄く、1回の失敗が重い。</p>');
     s += sec('データ', '<p class="dim mb8">進み具合は週を進めるたび、この端末のブラウザに自動で保存される。</p><button class="b sm red" data-a="wipeAsk">最初からやり直す</button>');
     return s;
   }

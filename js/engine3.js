@@ -633,7 +633,7 @@
   E.genShady = function () {
     const G = E.G, keys = Object.keys(D.SHADY).filter(k => k !== 'divert' || G.rank >= 2);
     const k = E.pick(keys), t = D.SHADY[k];
-    E.ev('SHADY', { k, x: Math.round(E.rank().dealAuth * E.rf(0.15, 0.4) / 100) * 100, bad: E.rnd() < t.pBad, known: null });
+    E.ev('SHADY', { k, x: Math.round(Math.min(E.rank().dealAuth, 6000000) * E.rf(0.15, 0.4) / 100) * 100, bad: E.rnd() < t.pBad, known: null });
   };
   E.tickBombs = function () {
     const G = E.G;
@@ -819,6 +819,7 @@
     E.tickInvest();
     E.tickBombs();
     if (E.tick4) E.tick4();
+    if (E.tick5) E.tick5();
     if (G.week > 8 && !G.pending.some(e => e.type === 'SHADY') && !G.bombs.some(b => b.k === 'SHADYR') && E.rnd() < 0.03) E.genShady();
     if (dt.wi % 12 === 0 && dt.wi !== 0) E.wl('第' + (dt.wi / 12) + '四半期が終了。今期の純利益は ' + E.yen(E.fyNet(G.fy), true) + '(目標 ' + E.yen(G.target) + ')', 'info', { tab: 'org', sub: 'pl' });
     E.save();
@@ -841,15 +842,16 @@
     G.evalHist.push(grade);
     G.staff.forEach(s => { s.age++; s.morale = E.clamp(s.morale + { S: 12, A: 8, B: 3, C: -3, D: -8 }[grade], 0, 100); s.sal = E.salary(s); });
     let promo = null; const next = D.RANKS[G.rank + 1];
-    if (next && G.cum >= next.need && 'SAB'.indexOf(grade) >= 0) { G.rank++; G.cash += next.grant; G.line = next.line; promo = next.id; }
-    const rk = E.rank();
-    G.target = Math.round(E.clamp(net * 1.15, rk.target, rk.target * 4) / 100) * 100;
+    const ps = next && E.promoScore ? E.promoScore() : null; // 昇進は、利益だけでなく成果全体の審査で決まる
+    if (next && (E.promoOK ? E.promoOK(grade) : G.cum >= next.need && 'SAB'.indexOf(grade) >= 0)) { G.rank++; G.cash += next.grant * (G.bm || 1); G.line = next.line; promo = next.id; }
+    const rk = E.rank(), tm = G.tm || 1;
+    G.target = Math.round(E.clamp(net * 1.15, rk.target * tm, rk.target * 4 * tm) / 100) * 100;
     G.fy = E.newFY();
     if (audit) G.fy.other -= audit.fine;
     G.cands = [E.genCand(), E.genCand(), E.genCand(true)];
     const eh = G.evalHist, over = audit && audit.comp >= 80 ? 'comp' : (grade === 'D' && eh[eh.length - 2] === 'D' && eh[eh.length - 3] === 'D' ? 'fired' : null);
     if (audit) G.comp = Math.max(0, G.comp - 30);
-    E.ev('YEAREND', { fy: fyIdx, net, target, grade, promo, audit, newTarget: G.target, cum: G.cum, over });
+    E.ev('YEAREND', { fy: fyIdx, net, target, grade, promo, audit, newTarget: G.target, cum: G.cum, over, ps: ps ? { total: ps.total, pass: ps.pass, rank: ps.rank, profitOK: ps.profitOK, items: ps.items.map(x => ({ n: x.n, w: x.w, pt: x.pt })) } : null });
     if (promo === 5) G.won = true;
     if (over) E.gameOver(over);
   };

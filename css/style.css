@@ -157,7 +157,7 @@ ul.pl { margin: 4px 0; padding-left: 1.2em; } ul.pl li { margin: 2px 0; }
 .spark { display: block; } .spark polyline { fill: none; stroke: var(--ink); stroke-width: 1.4; stroke-linejoin: round; }
 
 /* 下部: 見出しタブと週送り */
-.nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 560px; display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; padding: 8px 6px var(--safe-b); background: var(--mat-2); border-top: 1px solid rgba(255, 255, 255, .14); z-index: 20; }
+.nav { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 560px; display: grid; grid-template-columns: repeat(6, 1fr); gap: 3px; padding: 8px 6px var(--safe-b); background: var(--mat-2); border-top: 1px solid rgba(255, 255, 255, .14); z-index: 20; }
 .nt { position: relative; display: grid; justify-items: center; gap: 1px; padding: 6px 0 7px; font-size: 11px; background: #2b4c43; color: #c5d9cf; border: 0; border-radius: 7px 7px 0 0; }
 .nt.on { background: var(--paper); color: var(--ink); font-weight: 700; margin-top: -8px; padding-top: 12px; box-shadow: 0 -2px 6px rgba(0, 0, 0, .3); }
 .bdg { position: absolute; top: 2px; right: 16%; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--hanko); color: #fff; font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center; }
@@ -234,3 +234,33 @@ label.xs select { margin-top: 2px; }
 .start .logo { display: block; border-radius: 18px; box-shadow: 0 6px 16px rgba(0, 0, 0, .35); margin-bottom: 14px; }
 .ti { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid currentColor; color: var(--rule); }
 .ti .ic { width: 18px; height: 18px; }
+
+/* 事業の業種の色 */
+.c-bldg  { --cc: #3b56a0; --cb: #e4e9f6; }
+.c-logi  { --cc: #94631a; --cb: #f6edd9; }
+.c-power { --cc: #b04a22; --cb: #f8e6db; }
+.c-ship  { --cc: #2a6c8c; --cb: #e1eef4; }
+.c-town  { --cc: #8b4f68; --cb: #f5e7ed; }
+.c-nuke  { --cc: #5b4b8a; --cb: #ebe7f4; }
+.nt { font-size: 10.5px; }
+/* 進み具合の棒 */
+.pbar { height: 10px; background: var(--paper-2); border: 1px solid var(--rule-soft); border-radius: 6px; overflow: hidden; }
+.pbar i { display: block; height: 100%; background: var(--rule); }
+.pbar.w i { background: var(--warn); } .pbar.r i { background: var(--hanko); }
+.pbar.s { height: 6px; }
+/* 段取りの一覧 */
+.pjst { list-style: none; margin: 8px 0 0; padding: 0; }
+.pjst li { display: flex; gap: 9px; align-items: flex-start; padding: 6px 0; border-bottom: 1px dashed var(--rule-soft); font-size: 13.5px; }
+.pjst .dot { background: transparent; width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid var(--rule); color: var(--rule); font-size: 11px; font-weight: 700; margin-top: 1px; }
+.pjst li.done .dot { background: var(--rule); color: #fff; }
+.pjst li.cur .dot { border-color: var(--hanko); color: var(--hanko); box-shadow: 0 0 0 3px rgba(207, 58, 44, .14); }
+.pjst li.todo { color: var(--ink-2); }
+.pjst .r2 { font-size: 11.5px; color: var(--ink-2); }
+/* 検査の節目 */
+.msd { display: flex; gap: 4px; margin-top: 7px; }
+.msd span { flex: 1; text-align: center; font-size: 10.5px; line-height: 1.25; padding: 4px 2px; border: 1px solid var(--rule-soft); border-radius: 5px; color: var(--ink-2); }
+.msd span.on { background: var(--rule); border-color: var(--rule); color: #fff; }
+.msd span.cur { border-color: var(--hanko); color: var(--hanko); font-weight: 700; }
+.form.c4 { grid-template-columns: repeat(4, 1fr); }
+.form.c4 .fv { font-size: 15px; }
+.start select { width: 100%; }
