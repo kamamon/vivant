@@ -4,7 +4,7 @@
   const D = root.DATA;
   const E = root.E = {};
   E.G = null;
-  E.KEY = 'shoji_save_v1';
+  E.KEY = 'shoji_save_v2';
 
   /* ---------- 乱数・小道具 ---------- */
   E.rnd = function () {
@@ -47,13 +47,32 @@
   E.catOpen = cat => D.CATS[cat].rank <= E.G.rank;
   E.pOK = p => p && (p.status === 'lead' || p.status === 'active');
 
+  // 輸送の週数: 両国の海域のあいだの最短航路。内陸国は陸送で1週ずつ余計にかかる
   E.transit = function (a, b) {
     if (a === b) return 1;
-    const A = D.CTRY[a], B = D.CTRY[b];
-    let dx = Math.abs(A.x - B.x); dx = Math.min(dx, 100 - dx);
-    let w = Math.max(1, Math.round(Math.hypot(dx, Math.abs(A.y - B.y)) / 11));
-    if (A.inland) w++; if (B.inland) w++;
-    return w;
+    const A = D.CTRY[a], B = D.CTRY[b]; let best = 99;
+    A.zones.forEach(x => B.zones.forEach(y => { const v = D.ZDIST[x][y]; if (v < best) best = v; }));
+    return Math.max(1, best) + (A.ll ? 1 : 0) + (B.ll ? 1 : 0);
+  };
+  const SIZEW = [0, 0.15, 1, 2.5, 5, 9, 14];
+  const TYP = {};
+  // その国がその商材を仕入れるときの、ふつうの輸送週数(主な産地からの加重平均)。買値の相場はこれで決まる
+  E.typW = function (cid, country) {
+    const key = cid + ':' + country; if (TYP[key] != null) return TYP[key];
+    let sw = 0, st = 0;
+    D.COUNTRIES.forEach(k => { if (k.id !== country && k.sells.includes(cid)) { const w = SIZEW[k.size]; sw += w; st += w * E.transit(k.id, country); } });
+    return (TYP[key] = sw ? E.clamp(st / sw, 1, 7) : 3);
+  };
+  E.catLabel = k => (k.un ? '区分なし' : '区分' + k.cat);
+  E.ctryNote = function (k) {
+    if (k.id === 'JP') return '本国。国内取引は円建てで為替リスクがない。';
+    const rx = D.RX[k.id]; let t = '';
+    if (rx) t += rx.note + ' ';
+    if (!(rx && rx.all)) {
+      t += (k.sells.length ? '主な輸出品は' + k.sells.slice(0, 5).map(c => D.COMM[c].n).join('、') + '。' : 'このゲームで扱う商材の輸出はほとんどない。') + '日本から約' + E.transit('JP', k.id) + '週' + (k.ll ? '(内陸国で陸送を挟む)' : '') + '。';
+      if (D.EPA[k.id]) t += '日本とのEPA・貿易協定があり、特恵関税を使える。';
+    }
+    return t;
   };
 
   /* ---------- 帳簿 ---------- */
@@ -145,21 +164,21 @@
 
   /* ---------- 取引先の生成 ---------- */
   E.genName = function (country, cat, cid) {
-    const G = E.G; let name, tries = 0;
+    const G = E.G, k = D.CTRY[country]; let name, tries = 0;
     do {
       if (country === 'JP') name = E.pick(D.JP_PRE) + E.pick(D.JP_SUF_C[cid] || D.JP_SUF[cat]);
-      else if (country === 'ZK') name = E.pick(D.F_PRE.ZK) + E.pick(D.ZK_SUF[cat]) + E.pick(D.ZK_END);
-      else name = E.pick(D.F_PRE[country]) + '・' + E.pick(D.F_SUF_C[cid] || D.F_SUF[cat]);
+      else if (k.lang === 'zh') name = (E.rnd() < 0.35 && /^[\u4e00-\u9fff]+$/.test(k.city) ? k.city : E.pick(D.NPOOL.zh)) + E.pick(D.ZK_SUF[cat]) + E.pick(D.ZK_END);
+      else name = (E.rnd() < 0.4 ? k.city : E.pick(D.NPOOL[k.lang] || D.NPOOL.en)) + '・' + E.pick(D.F_SUF_C[cid] || D.F_SUF[cat]);
       tries++;
     } while (tries < 40 && G.partners.some(p => p.name === name));
     return name;
   };
 
+  E.listOf = (k, r) => (r === 'S' ? D.CTRY[k].sells : D.CTRY[k].buys);
   E.genPartner = function (o) {
-    o = o || {}; const G = E.G;
+    o = o || {}; const G = E.G, listOf = E.listOf;
     let role = o.role || (E.rnd() < 0.5 ? 'S' : 'C');
     let country = o.country, cid = o.cid;
-    const listOf = (k, r) => (r === 'S' ? D.CTRY[k].sells : D.CTRY[k].buys);
     const open = D.COMMS.filter(c => E.catOpen(c.cat) && (!o.cat || c.cat === o.cat));
     if (!cid) {
       let pool = open;
@@ -171,13 +190,17 @@
       if (!pool.length) return null;
       cid = E.pick(pool).id;
     }
-    if (!country) {
-      const cands = D.COUNTRIES.filter(k => listOf(k.id, role).includes(cid));
-      if (!cands.length) return null;
-      country = cands[E.wpick(cands.map(k => (k.id === 'JP' ? 3 : 1)))].id;
+    if (!country) { // 日本がからむ取引を多めに、あとは経済規模に応じて
+      const cs = D.COUNTRIES.filter(k => k.id !== 'JP' && listOf(k.id, role).includes(cid));
+      const jpOK = listOf('JP', role).includes(cid);
+      if (jpOK && (!cs.length || E.rnd() < (role === 'C' ? 0.38 : 0.3))) country = 'JP';
+      else if (cs.length) country = cs[E.wpick(cs.map(k => SIZEW[k.size]))].id;
+      else return null;
     }
+    if (!listOf(country, role).includes(cid)) return null;
     const k = D.CTRY[country], c0 = D.COMM[cid], b = o.bias || {};
-    const scale = o.scale || (E.wpick(D.SCALE_W[G.rank]) + 1);
+    let scale = o.scale || (E.wpick(D.SCALE_W[G.rank]) + 1);
+    scale = Math.min(scale, k.size <= 1 ? 2 : k.size === 2 ? 3 : k.size === 3 ? 4 : 5);
     const fraudP = o.clean ? 0 : (o.fraudP != null ? o.fraudP : 0.025 + 0.015 * Math.max(0, k.risk - 2));
     const fraud = scale <= 2 && E.rnd() < fraudP;
     let health = E.clamp(Math.round(62 + 17 * E.gauss() + (b.health || 0) - (k.risk - 1) * 3), 4, 98);
@@ -188,7 +211,7 @@
     const reliab = E.clamp(Math.round(66 + 16 * E.gauss()), 12, 98);
     const fake = !fraud && !o.clean && health < 48 && E.rnd() < 0.45;
     if (fake) integ = Math.max(5, integ - 15);
-    const sanc = !fraud && !o.clean && E.rnd() < (k.risk >= 4 ? 0.05 : k.risk === 3 ? 0.015 : 0.003);
+    const sanc = !fraud && !o.clean && E.rnd() < [0, 0.003, 0.006, 0.015, 0.04, 0.07][k.risk] + (D.SX[country] ? 0.2 : 0);
     const anti = !fraud && !sanc && !o.clean && E.rnd() < (country === 'JP' ? 0.02 : 0.01);
 
     const lst = listOf(country, role).filter(id => E.catOpen(D.COMM[id].cat));
@@ -197,10 +220,28 @@
     const other = lst.filter(id => id !== cid && D.COMM[id].cat !== c0.cat);
     if (same.length && E.rnd() < 0.55) ids.push(E.pick(same));
     if (scale >= 3 && other.length && E.rnd() < 0.4) ids.push(E.pick(other));
+    // 裏の顔: 支払いも納品もきちんとしていて条件もよいが、関わること自体が危ない相手
+    let dark = null;
+    if (!o.clean && !fraud && !sanc && !anti && !fake && country !== 'JP') {
+      const m = o.inbound ? 3 : 1, lv = Math.max(0, k.risk - 2);
+      if (role === 'C') {
+        if (ids.some(id => D.DUAL.includes(id)) && E.rnd() < 0.03 * m) dark = 'front';
+        else if (E.rnd() < 0.015 * m) dark = 'launder';
+      } else if (ids.some(id => D.ESG_L.includes(id)) && E.rnd() < 0.02 + 0.02 * lv) dark = 'labor';
+      else if (ids.some(id => D.ESG_I.includes(id)) && E.rnd() < 0.02 + 0.02 * lv) dark = 'illegal';
+      if (dark) health = Math.max(health, E.ri(55, 80));
+    }
     const items = ids.map(id => {
       const c = D.COMM[id], mf = D.CATS[c.cat].mf * D.SCALE_MF[scale]; let f;
-      if (role === 'S') { f = E.rf(0.915, 0.975) - Math.max(0, 55 - health) * 0.0008 + (quality > 80 ? 0.01 : 0); if (fraud) f = E.rf(0.84, 0.885); f = 1 - (1 - f) * mf; }
-      else { f = E.rf(1.02, 1.075) + Math.max(0, 55 - health) * 0.0006; if (fraud) f = E.rf(1.10, 1.15); f = 1 + (f - 1) * mf; }
+      if (role === 'S') {
+        f = E.rf(0.915, 0.975) - Math.max(0, 55 - health) * 0.0008 + (quality > 80 ? 0.01 : 0);
+        if (fraud) f = E.rf(0.84, 0.885); else if (dark) f = E.rf(0.86, 0.895);
+        f = 1 - (1 - f) * mf;
+      } else {
+        f = E.rf(1.02, 1.075) + Math.max(0, 55 - health) * 0.0006;
+        if (fraud) f = E.rf(1.10, 1.15); else if (dark) f = E.rf(1.085, 1.12);
+        f = 1 + (f - 1) * mf;
+      }
       return { cid: id, f: +f.toFixed(4), qty: E.niceQty(c.lot * D.SCALE[scale].m * E.rf(0.75, 1.3)) };
     });
     const sr = D.SCALE[scale].sales;
@@ -208,15 +249,16 @@
     const yr = E.date().year;
     let founded = yr - E.ri(4, 70);
     if (fraud) founded = E.rnd() < 0.3 ? yr - E.ri(20, 40) : yr - E.ri(0, 2);
+    else if (dark === 'front' || dark === 'launder') founded = yr - E.ri(0, 4);
     const p = {
       id: G.nid++, name: E.genName(country, c0.cat, cid), country, role, scale, cat: c0.cat, items,
-      h: { health, integ, quality, reliab, fraud, fake, sanc, anti,
+      h: { health, integ, quality, reliab, fraud, fake, sanc, anti, dark,
         trend: o.trend != null ? o.trend : +(E.rf(-2.2, 1.6) + (fake ? -1.5 : 0)).toFixed(2),
         stage: fraud && role === 'C' && E.rnd() < 0.5 ? 1 : 0 },
       fin: { sales: +sales.toFixed(1), growth: E.clamp(Math.round(E.gauss() * 3 + (health - 55) / 12), -8, 10) },
       founded, rel: o.rel != null ? o.rel : E.ri(5, 18),
-      inv: { agency: null, fs: null, registry: null, bank: null, rumor: null, visit: null, comp: null },
-      rating: null, limit: 0, limW: null,
+      inv: { agency: null, fs: null, registry: null, bank: null, rumor: null, visit: null, comp: null, ubo: null, enduse: null, esg: null },
+      rating: null, limit: 0, limW: null, pol: 'new',
       status: 'lead', src: o.src || '', found: G.week, isNew: true,
       st: { deals: 0, late: 0, claims: 0, overdue: 0 }, sp: null, cd: { ref: 0, ent: 0 }, alert: null
     };
@@ -233,7 +275,7 @@
     const sp = (p.sp && p.sp.cid === cid && p.sp.until >= G.week) ? p.sp.b : 0;
     const mf = E.mf(p, cid); let f;
     if (p.role === 'S') f = it.f * (1 - p.rel * 0.0003 * mf) * (1 - sp * mf);
-    else f = (it.f + c.fr * 3 / 100) * (1 + p.rel * 0.0002 * mf) * (1 + sp * mf);
+    else f = (it.f + c.fr * E.typW(cid, p.country) / 100) * (1 + p.rel * 0.0002 * mf) * (1 + sp * mf);
     return { price: m * f, f, qty: it.qty, sp: sp * mf };
   };
 
@@ -245,12 +287,14 @@
   };
   E.invWeeks = function (p, type) { if (type === 'visit') return p.country === 'JP' ? 1 : 2; return D.INV[type].w; };
   E.invRunning = (p, type) => E.G.tasks.find(t => t.kind === 'inv' && t.pid === p.id && t.type === type) || null;
-  E.invCount = p => D.INV_ORDER.filter(k => k !== 'comp' && p.inv[k]).length;
-  E.invAge = function (p) { let last = -9999; D.INV_ORDER.forEach(k => { if (k !== 'comp' && p.inv[k] && p.inv[k].w > last) last = p.inv[k].w; }); return E.G.week - last; };
+  E.invApplies = (p, type) => { const r = D.INV[type].role; return !r || r === p.role; };
+  E.invCount = p => D.INV_CREDIT.filter(k => p.inv[k]).length;
+  E.invAge = function (p) { let last = -9999; D.INV_CREDIT.forEach(k => { if (p.inv[k] && p.inv[k].w > last) last = p.inv[k].w; }); return E.G.week - last; };
 
   E.startInv = function (pid, type, staffId) {
     const G = E.G, p = E.P(pid), def = D.INV[type];
     if (!E.pOK(p)) return { ok: false, msg: 'この相手は調査できません' };
+    if (!E.invApplies(p, type)) return { ok: false, msg: 'この調査は' + (def.role === 'C' ? '販売先' : '仕入先') + 'にだけ行えます' };
     if (E.invRunning(p, type)) return { ok: false, msg: 'すでに調査を進めています' };
     let s = null;
     if (def.staff) { s = E.S(staffId); if (!s || E.busy(s)) return { ok: false, msg: '手の空いている担当者を選んでください' }; }
@@ -271,6 +315,7 @@
       const app = h.fake ? h.health + E.ri(18, 30) : h.health;
       let score = E.clamp(Math.round(app * 0.72 + h.integ * 0.13 + p.scale * 2.5 + 4 * E.gauss()), 5, 95), note = '';
       if (h.fraud) { score = E.ri(28, 45); note = '業歴や実績の情報が乏しく、評点は参考値。'; }
+      else if (h.dark === 'front' || h.dark === 'launder') note = '業歴のわりに取扱高が急に伸びている。';
       const payLv = h.fraud ? 1 : Math.min(2, (h.health > 60 ? 2 : h.health > 40 ? 1 : 0) + (h.fake && E.rnd() < 0.5 ? 1 : 0));
       r = { score, grade: band(score), pay: ['遅延気味', '普通', '良好'][payLv], note };
     } else if (type === 'fs') {
@@ -302,16 +347,17 @@
       }
       E.grow(s, 'credit', 0.6);
     } else if (type === 'registry') {
-      const cap = h.fraud ? E.ri(1, 5) * 100 : Math.max(100, Math.round(p.fin.sales * 10000 * E.rf(0.01, 0.06) / 100) * 100);
-      const chg = h.fraud ? E.ri(3, 6) : h.integ < 40 ? E.ri(1, 4) : E.ri(0, 1);
-      const re = h.fraud ? 'レンタルオフィス(自社物件なし)' : h.health > 60 ? '本社は自社所有。担保余力あり' : h.health > 35 ? '本社は自社所有。銀行の担保設定あり' : '賃借、または多重に担保設定';
+      const shell = h.fraud || ((h.dark === 'front' || h.dark === 'launder') && E.rnd() < 0.7);
+      const cap = shell ? E.ri(1, 5) * 100 : Math.max(100, Math.round(p.fin.sales * 10000 * E.rf(0.01, 0.06) / 100) * 100);
+      const chg = shell ? E.ri(3, 6) : h.integ < 40 ? E.ri(1, 4) : E.ri(0, 1);
+      const re = shell ? 'レンタルオフィス(自社物件なし)' : h.health > 60 ? '本社は自社所有。担保余力あり' : h.health > 35 ? '本社は自社所有。銀行の担保設定あり' : '賃借、または多重に担保設定';
       const renamed = h.fraud ? E.rnd() < 0.7 : false;
       const age = E.date().year - p.founded;
       r = { founded: p.founded, cap, chg, re, renamed, odd: (age <= 2 && cap < 1000) || chg >= 3 || renamed };
     } else if (type === 'bank') {
       let lv = h.health >= 65 ? 0 : h.health >= 45 ? 1 : h.health >= 28 ? 2 : 3;
       if (h.fake && lv > 0 && E.rnd() < 0.4) lv--;
-      r = { k: h.fraud ? 'x' : ['g', 'n', 'c', 'b'][lv] };
+      r = { k: h.fraud || (h.dark === 'launder' && E.rnd() < 0.6) ? 'x' : ['g', 'n', 'c', 'b'][lv] };
     } else if (type === 'rumor') {
       const sk = s ? s.st.sales : 40, hit = pr => E.rnd() < pr * (0.6 + sk / 150), ls = []; let bad = false;
       if (h.health < 40 && hit(0.8)) { ls.push('支払いの遅れが出始めているとの声'); bad = true; }
@@ -320,6 +366,10 @@
       if (h.anti && hit(0.65)) { ls.push('反社会的勢力との関係を指摘する声がある'); bad = true; }
       if (p.role === 'S' && h.quality < 45 && hit(0.75)) { ls.push('品質クレームが多いとの噂'); bad = true; }
       if (p.role === 'S' && h.reliab < 45 && hit(0.75)) { ls.push('納期遅れの常習との噂'); bad = true; }
+      if (h.dark === 'labor' && hit(0.65)) { ls.push('工場の労働環境について、よくない噂が絶えない'); bad = true; }
+      if (h.dark === 'illegal' && hit(0.65)) { ls.push('出どころの怪しい品を混ぜて売っているとの噂'); bad = true; }
+      if (h.dark === 'front' && hit(0.55)) { ls.push('扱う量のわりに、倉庫も販売網も持っていない'); bad = true; }
+      if (h.dark === 'launder' && hit(0.55)) { ls.push('現金や第三国からの送金での決済を好むとの声'); bad = true; }
       if (!ls.length) ls.push(h.health > 70 && h.integ > 70 ? '業界での評判は良好。堅実な経営との声' : '特筆すべき悪評は聞かれなかった');
       r = { ls, bad };
       E.grow(s, 'sales', 0.4);
@@ -327,12 +377,38 @@
       const sk = s ? s.st.credit * 0.6 + (p.country === 'JP' ? 50 : s.st.lang) * 0.4 : 40, ls = []; let bad = false;
       if (h.fraud && E.rnd() < 0.92) { ls.push('登記上の住所はレンタルオフィス。従業員も在庫も確認できず、実体のないペーパーカンパニーの疑いが濃い。'); bad = true; }
       else if (h.fake && E.rnd() < 0.55 + sk * 0.004) { ls.push('倉庫の在庫や設備の稼働が決算書の数字と合わない。粉飾の疑いが濃い。'); bad = true; }
+      else if (h.dark === 'labor' && E.rnd() < 0.75) { ls.push('工場で、未成年とみられる作業員と、外から施錠された寮を見た。強制労働・児童労働の疑いが濃い。'); bad = true; }
+      else if (h.dark === 'illegal' && E.rnd() < 0.6) { ls.push('伐採許可や漁獲証明、鉱山の出荷記録を見せるよう求めたが、最後まで出てこなかった。'); bad = true; }
+      else if (h.dark === 'front' && E.rnd() < 0.7) { ls.push('倉庫に在庫はなく、届いた荷はその日のうちに別の国へ転送されていた。中継だけの会社だ。'); bad = true; }
+      else if (h.dark === 'launder' && E.rnd() < 0.3) { ls.push('事務所に営業の実態がほとんどない。売買のわりに人も物も動いていない。'); bad = true; }
       r = { ls, bad, act: band(E.clamp(h.health + E.ri(-8, 8), 0, 100)) };
       if (p.role === 'S') { r.q = band(E.clamp(h.quality + E.ri(-6, 6), 0, 100)); r.rl = band(E.clamp(h.reliab + E.ri(-6, 6), 0, 100)); }
       p.rel = Math.min(100, p.rel + 5);
       E.grow(s, p.country === 'JP' ? 'credit' : 'lang', 0.6);
     } else if (type === 'comp') {
       r = { hit: h.sanc && E.rnd() < 0.95 ? 'sanc' : h.anti && E.rnd() < 0.95 ? 'anti' : null };
+    } else if (type === 'ubo') {
+      const ls = []; let bad = false;
+      if (h.sanc && E.rnd() < 0.9) { ls.push('株主をたどると、制裁対象に指定された人物が議決権の過半を握っていた。'); bad = true; }
+      else if (h.dark === 'front' && E.rnd() < 0.75) { ls.push('名義上の株主の先に、輸出が禁じられた国の企業の関係者が出てきた。'); bad = true; }
+      else if (h.dark === 'launder' && E.rnd() < 0.8) { ls.push('租税回避地のペーパーカンパニーが幾重にも重なり、誰が支配しているのか最後まで特定できない。'); bad = true; }
+      else if (h.anti && E.rnd() < 0.8) { ls.push('実質的な支配者に、反社会的勢力との関係を指摘されている人物がいる。'); bad = true; }
+      else if (h.fraud && E.rnd() < 0.6) { ls.push('株主は名義を貸しているだけの個人で、実際の支配者が見えない。'); bad = true; }
+      else ls.push(p.scale >= 4 ? '上場企業または大手グループの傘下。支配関係は明らか。' : '創業家が株式の大半を持つ。不審な点はない。');
+      r = { ls, bad };
+    } else if (type === 'enduse') {
+      const ls = []; let bad = false;
+      if (h.dark === 'front' && E.rnd() < 0.85) { ls.push('最終需要者の説明が二転三転した。転売しない旨の誓約書への署名も拒んだ。'); bad = true; }
+      else if (h.fraud && E.rnd() < 0.5) { ls.push('買った品を実際に使う当てがある様子がない。'); bad = true; }
+      else ls.push('最終需要者と用途を書面で確認した。転売しない旨の誓約書も取れた。');
+      r = { ls, bad };
+      E.grow(s, 'sales', 0.3);
+    } else if (type === 'esg') {
+      const ls = []; let bad = false;
+      if (h.dark === 'labor' && E.rnd() < 0.9) { ls.push('監査人が、賃金の未払い、旅券の取り上げ、年少者の就労を確認した。強制労働にあたる。'); bad = true; }
+      else if (h.dark === 'illegal' && E.rnd() < 0.85) { ls.push('調達元をさかのぼると、許可のない伐採地・漁場・採掘地に行き着いた。'); bad = true; }
+      else ls.push(h.quality > 70 ? '労働環境も調達経路も国際基準を満たしている。' : '重大な違反はない。安全設備に軽微な指摘あり。');
+      r = { ls, bad };
     }
     r.w = G.week;
     p.inv[type] = r;
@@ -342,11 +418,14 @@
     return r;
   };
 
-  E.sevFlag = p => !!((p.inv.comp && p.inv.comp.hit) || (p.inv.visit && p.inv.visit.bad));
+  E.sevFlag = p => !!((p.inv.comp && p.inv.comp.hit) || (p.inv.visit && p.inv.visit.bad) || (p.inv.ubo && p.inv.ubo.bad) || (p.inv.enduse && p.inv.enduse.bad) || (p.inv.esg && p.inv.esg.bad));
   E.redFlags = function (p) {
     const f = [], i = p.inv;
     if (i.comp && i.comp.hit) f.push(i.comp.hit === 'sanc' ? '制裁リストに該当' : '反社会的勢力との関係');
     if (i.visit && i.visit.bad) f.push('実査で重大な疑義');
+    if (i.ubo && i.ubo.bad) f.push('実質的支配者に重大な懸念');
+    if (i.enduse && i.enduse.bad) f.push('最終需要者を確認できない');
+    if (i.esg && i.esg.bad) f.push('人権・環境の監査で重大な指摘');
     if (i.fs && i.fs.refused) f.push('決算書の開示を拒否');
     if (i.fs && i.fs.susp) f.push('粉飾の疑い');
     if (i.registry && i.registry.odd) f.push('登記に不自然な点');
@@ -370,6 +449,7 @@
     if (i.fs && i.fs.refused) f *= 0.2;
     if (i.fs && i.fs.susp) f *= 0.15;
     if (!i.comp) f *= 0.6; else if (i.comp.hit) f = 0;
+    if ((i.ubo && i.ubo.bad) || (i.enduse && i.enduse.bad)) f = 0;
     return Math.round(base * f / 100) * 100;
   };
   E.limitBasis = function (p) {
@@ -391,6 +471,44 @@
     p.rating = rating; p.limit = limit; p.limW = G.week;
     E.mission('limit');
     return { ok: true, by, reas, warn: by === 'self' && limit > reas * 1.25 };
+  };
+
+  /* ---------- 取引してよい相手かの判断 ---------- */
+  E.POL_N = { 'new': '未判断', ok: '取引する', cond: '条件付き', no: '取引しない' };
+  E.setPolicy = function (pid, v) { const p = E.P(pid); if (!p) return { ok: false }; p.pol = v; return { ok: true }; };
+  // 相場とかけ離れて有利な条件を出してくる相手か
+  E.tooGood = function (p, cid) {
+    const it = p.items.find(i => i.cid === cid) || p.items[0]; if (!it) return false;
+    const mf = E.mf(p, it.cid);
+    return p.role === 'S' ? (1 - it.f) / mf > 0.1 : (it.f - 1) / mf > 0.082;
+  };
+  // この商材でこの相手と取引する前に、確かめておくべきなのにまだ確かめていないこと
+  E.unknowns = function (p, cid) {
+    const k = D.CTRY[p.country], i = p.inv, out = [];
+    if (E.invCount(p) === 0) out.push({ t: 'credit', n: '信用調査' });
+    if (!i.comp) out.push({ t: 'comp', n: 'コンプライアンスチェック' });
+    if (!i.ubo && p.country !== 'JP' && (k.risk >= 3 || E.tooGood(p, cid) || (p.role === 'C' && D.DUAL.includes(cid)))) out.push({ t: 'ubo', n: '実質的支配者の確認' });
+    if (!i.enduse && p.role === 'C' && p.country !== 'JP' && D.DUAL.includes(cid)) out.push({ t: 'enduse', n: '最終需要者・用途の確認' });
+    if (!i.esg && p.role === 'S' && p.country !== 'JP' && (k.risk >= 3 || E.tooGood(p, cid)) && (D.ESG_L.includes(cid) || D.ESG_I.includes(cid))) out.push({ t: 'esg', n: '人権・環境の監査' });
+    return out;
+  };
+
+  // 人権・調達に問題のある仕入先に、取引を続ける条件として是正を求める
+  E.remedCost = p => 150 * Math.max(1, p.scale);
+  E.remediate = function (pid) {
+    const G = E.G, p = E.P(pid); if (!E.pOK(p) || p.role !== 'S') return { ok: false, msg: 'この相手には求められません' };
+    if (G.tasks.some(t => t.kind === 'remed' && t.pid === pid)) return { ok: false, msg: 'すでに是正を進めさせています' };
+    E.sga(E.remedCost(p)); G.tasks.push({ id: G.nid++, kind: 'remed', pid, staffId: null, left: 8 });
+    return { ok: true };
+  };
+  E.finishRemed = function (t) {
+    const p = E.P(t.pid); if (!p) return;
+    if ((p.h.dark === 'labor' || p.h.dark === 'illegal') && E.rnd() < 0.55) {
+      p.h.dark = null; // 本当に直した。まっとうなやり方は高くつくので、値段は上がる
+      p.items.forEach(it => { const mf = E.mf(p, it.cid); it.f = +(1 - (1 - E.rf(0.93, 0.965)) * mf).toFixed(4); });
+    }
+    p.inv.esg = null; p.exposed = null; p.unread = true;
+    E.wl(p.name + 'から是正計画の完了報告が届いた。本当に直ったかどうかは、監査をやり直して確かめるしかない', 'info', { p: p.id });
   };
 
   /* ---------- 関係づくり ---------- */

@@ -13,7 +13,7 @@
     const you = G.staff.find(s => s.you), mx = Math.min(qs.qty, qc.qty);
     return {
       cid, sid, cuid, qty: mx, maxQty: mx, buyPrice: qs.price, sellPrice: qc.price, negoS: 0, negoC: 0,
-      payS: S.h.fraud ? 'advance' : 'lc', payC: C.country === 'JP' || C.h.fraud ? 'open30' : 'lc', inco: 'FOB', deadline: 'std', hedge: false, tradeIns: false,
+      payS: S.h.fraud ? 'advance' : 'lc', payC: C.country === 'JP' || C.h.fraud ? 'open30' : 'lc', inco: 'FOB', deadline: 'std', hedge: false, tradeIns: false, cl: { fm: false, arb: false, ret: false },
       staffId: you.id, mkt: G.px[cid].p, w: G.week
     };
   };
@@ -44,14 +44,16 @@
     const stdFr = m * c.fr / 100 * tr * (dom ? 0.5 : 1);
     let buyUnit = pl.buyPrice * D.PAYS[pl.payS].f;
     if (pl.inco === 'CIF') buyUnit += stdFr * 1.12;
-    const sellUnit = pl.sellPrice * D.PAYC[pl.payC].f * D.DEADLINE[pl.deadline].f;
+    const open = pl.payC.indexOf('open') === 0, cl = pl.cl || {};
+    // 契約条項は相手への譲歩と引き換え: 不可抗力0.3%、仲裁0.2%、所有権留保0.5%
+    const sellUnit = pl.sellPrice * D.PAYC[pl.payC].f * D.DEADLINE[pl.deadline].f * (1 - (cl.fm ? 0.003 : 0) - (cl.arb ? 0.002 : 0) - (cl.ret && open ? 0.005 : 0));
     const buyUSD = buyUnit * pl.qty, sellUSD = sellUnit * pl.qty;
     const buyCur = S.country === 'JP' ? 'JPY' : 'USD', sellCur = C.country === 'JP' ? 'JPY' : 'USD';
     const buy = buyUSD * fx / 1e4, sell = sellUSD * fx / 1e4;
     const freight = pl.inco === 'FOB' ? stdFr * pl.qty * fx / 1e4 : 0;
     const cargoIns = pl.inco === 'FOB' ? buy * 0.0025 : 0;
     const lcFee = (pl.payS === 'lc' && S.country !== 'JP' ? buy * 0.003 : 0) + (pl.payC === 'lc' ? sell * 0.002 : 0);
-    const open = pl.payC.indexOf('open') === 0, riskC = D.CTRY[C.country].risk;
+    const riskC = D.CTRY[C.country].risk;
     const tradeIns = pl.tradeIns && open ? sell * (0.008 + 0.006 * (riskC - 1)) * ({ open30: 1, open60: 1.3, open90: 1.6 }[pl.payC]) : 0;
     const fxExpoUSD = Math.abs((sellCur === 'USD' ? sellUSD : 0) - (buyCur === 'USD' ? buyUSD : 0));
     const fxExpo = fxExpoUSD * fx / 1e4;
@@ -150,6 +152,9 @@
     }
     if (pl.payS === 'advance' && (E.invCount(S) === 0 || E.exposure(S) + est.expS > (S.limit || 0) * 1.001)) add('S_ADV');
     if (!S.inv.comp || !C.inv.comp) add('COMP');
+    if (E.unknowns(S, pl.cid).concat(E.unknowns(C, pl.cid)).some(u => u.t === 'ubo' || u.t === 'enduse' || u.t === 'esg')) add('KYC');
+    if ((C.pol === 'cond' && est.open) || (S.pol === 'cond' && pl.payS === 'advance')) add('POLICY');
+    if (S.pol === 'new' || C.pol === 'new') add('NEWP');
     if (E.sevFlag(S) || E.sevFlag(C)) add('REDFLAG');
     if (est.fxExpo > 1 && !pl.hedge && est.weeksTotal >= 7) add('FX');
     if (est.net < 0) add('LOSS'); else if (est.margin < 0.02) add('MARGIN');
@@ -169,6 +174,7 @@
     opt = opt || {};
     const G = E.G, S = E.P(pl.sid), C = E.P(pl.cuid), s = E.S(pl.staffId);
     if (!E.pOK(S) || !E.pOK(C)) return { ok: false, msg: '取引できない相手が含まれています' };
+    if (S.pol === 'no' || C.pol === 'no') return { ok: false, msg: (S.pol === 'no' ? S.name : C.name) + 'は「取引しない」と決めた相手です' };
     if (!s) return { ok: false, msg: '担当者を選んでください' };
     if (E.load(s) > E.cap(s)) return { ok: false, msg: s.name + 'はこれ以上案件を持てません' };
     if (!(pl.qty > 0)) return { ok: false, msg: '数量を決めてください' };
@@ -187,6 +193,7 @@
     const by = est.sell <= E.rank().dealAuth ? 'self' : 'shinsa';
     if (by === 'shinsa' && !E.judge(issues).ok) { G.stats.rejects++; return { ok: false, rejected: true, issues, by, est }; }
     const d = E.makeDeal(pl, est, by);
+    [S, C].forEach(x => { if (x.pol === 'new') x.pol = 'ok'; });
     E.mission('plan');
     if (C.h.integ < 45 && !C.h.fraud && E.rnd() < 0.3) E.ev('KICK', { deal: d.id });
     return { ok: true, by, issues, deal: d, est };
@@ -231,11 +238,15 @@
   };
 
   /* ---------- 発注 ---------- */
+  // 特恵関税(EPA)を使える案件か / 輸出許可の確認(該非判定)が要る品目か
+  E.epaOK = function (d) { const S = E.P(d.sid), C = E.P(d.cuid); return (S.country === 'JP' && !!D.EPA[C.country]) || (C.country === 'JP' && !!D.EPA[S.country]); };
+  E.needLic = function (d) { return D.DUAL.includes(d.cid) && E.P(d.sid).country !== E.P(d.cuid).country; };
   E.staffOrder = function (d) { // 担当者に任せた場合の発注内容
     const s = E.S(d.staffId), c = D.COMM[d.cid], pm = s ? s.st.pm : 40, ops = s ? s.st.ops : 40;
     return {
       spec: pm > 60 ? (c.qs >= 0.7 ? 'detail' : 'std') : pm > 35 ? 'std' : 'simple',
-      penalty: ops > 55, inspect: c.qs >= 0.7 && pm > 45, ship: 'std', cargoIns: ops > 35, sup: pm > 50 ? 1 : 0
+      penalty: ops > 55, inspect: c.qs >= 0.7 && pm > 45, ship: 'std', cargoIns: ops > 35, sup: pm > 50 ? 1 : 0,
+      lic: E.needLic(d) && ops > 50, epa: E.epaOK(d) && ops > 45
     };
   };
   E.orderCost = function (d, o) { // 発注内容ごとの追加費用の見込み
@@ -247,7 +258,9 @@
       cargoIns: fob && o.cargoIns ? buy * 0.0025 : 0,
       inspect: o.inspect ? Math.max(10, buy * 0.004) : 0,
       sup: E.supWeekly(o.sup, buy, dom) * (c.lead + D.SPEC[o.spec].w) + E.supWeekly(Math.min(o.sup, 1), buy, dom) * tr,
-      penalty: o.penalty ? buy * 0.005 : 0
+      penalty: o.penalty ? buy * 0.005 : 0,
+      lic: o.lic && E.needLic(d) ? 20 : 0, epa: o.epa && E.epaOK(d) ? 5 : 0,
+      epaGain: o.epa && E.epaOK(d) ? d.est.sell * 0.012 : 0
     };
   };
   E.placeOrder = function (id, o) {
@@ -255,8 +268,10 @@
     if (!d || d.phase !== 'approved') return { ok: false, msg: '発注できる状態ではありません' };
     const S = E.P(d.sid), C = E.P(d.cuid), c = D.COMM[d.cid];
     if (!E.pOK(S) || !E.pOK(C)) { E.cancelDeal(d, '相手先の事情で中止'); return { ok: false, msg: '相手先と取引できなくなりました' }; }
-    o = Object.assign({ spec: 'std', penalty: false, inspect: false, ship: 'std', cargoIns: true, sup: 1 }, o || {});
+    o = Object.assign({ spec: 'std', penalty: false, inspect: false, ship: 'std', cargoIns: true, sup: 1, lic: false, epa: false }, o || {});
     if (d.pl.inco === 'CIF') { o.ship = 'std'; o.cargoIns = true; }
+    if (!E.needLic(d)) o.lic = false;
+    if (!E.epaOK(d)) o.epa = false;
     const buyJ0 = E.buyJ(d) * (o.penalty ? 1.005 : 1), sellJ = E.sellJ(d);
     const fees = (d.est.hedgeFee || 0) + (d.est.tradeIns || 0) + (d.est.lcFee || 0);
     const upfront = (d.pl.payS === 'advance' ? buyJ0 : 0) + fees - (d.pl.payC === 'advance' ? sellJ : 0);
@@ -265,12 +280,15 @@
     d.order = o; d.sup = o.sup;
     // レビューの基準になる計画利益。発注で選んだ手配(検品・条項・船・監督)の費用を織り込む
     const oc = E.orderCost(d, o);
-    d.planNet = d.est.net - (oc.freight - d.est.freight) - (oc.cargoIns - d.est.cargoIns) - oc.inspect - (oc.sup - d.est.sup) - oc.penalty;
+    d.planNet = d.est.net - (oc.freight - d.est.freight) - (oc.cargoIns - d.est.cargoIns) - oc.inspect - (oc.sup - d.est.sup) - oc.penalty - oc.lic - oc.epa + oc.epaGain;
+    E.payExp(d, 'misc', oc.lic + oc.epa);
+    if (o.epa) { d.sellAmt *= 1.012; E.dlog(d, '特定原産地証明書を手配。関税が下がる分、売値を1.2%上乗せできた', 'good'); }
+    if (o.lic) E.dlog(d, '該非判定を行い、輸出許可の要否を確認した');
     E.payExp(d, 'hedge', d.est.hedgeFee); E.payExp(d, 'tradeIns', d.est.tradeIns); E.payExp(d, 'lc', d.est.lcFee);
     E.dlog(d, S.name + 'に発注書を発行(仕様書: ' + D.SPEC[o.spec].n + (o.penalty ? '、遅延ペナルティ条項つき' : '') + ')');
     if (d.pl.payC === 'advance') { d.adv = sellJ; d.advBase = d.sellAmt; E.cash(sellJ, d); E.dlog(d, '販売先から前受金 ' + E.yen(sellJ) + ' が入金'); }
     if (d.pl.payS === 'advance') { E.paySup(d); if (S.h.fraud) d.vanishAt = G.week + E.ri(1, 2); }
-    d.prodPlan = c.lead + D.SPEC[o.spec].w; d.prodLeft = d.prodPlan;
+    d.prodPlan = c.lead + D.SPEC[o.spec].w + (o.lic ? 1 : 0); d.prodLeft = d.prodPlan;
     const tr = E.transit(S.country, C.country);
     d.trPlan = Math.max(1, tr + (d.pl.inco === 'FOB' ? D.SHIP[o.ship].w : 0));
     d.due = G.week + c.lead + tr + 1 + D.DEADLINE[d.pl.deadline].b;
@@ -325,7 +343,7 @@
       E.payExp(d, 'sup', E.supWeekly(d.sup, d.est.buy, dom));
       if (d.vanishAt && G.week >= d.vanishAt) { E.partnerFail(S, 'vanished'); return; }
       if (!d.tags.ctryP && (G.cev[S.country] || 0) > G.week) {
-        d.tags.ctryP = 1; const w = E.ri(1, 3); d.prodLeft += w;
+        d.tags.ctryP = 1; const w = E.ri(1, 3); d.prodLeft += w; d.fmW = (d.fmW || 0) + w;
         E.dlog(d, D.CTRY[S.country].n + 'の混乱で生産が' + w + '週止まる', 'bad'); E.wl(d.name + ': 現地の混乱で生産が' + w + '週止まる', 'bad', { d: d.id });
       }
       if (d.delays < 2 && E.rnd() < 0.2 / Math.pow(d.prodPlan, 0.75) * (1.9 - S.h.reliab / 60) * (d.pl.deadline === 'tight' ? 1.25 : 1) * [1, 0.9, 0.55][d.sup] * tf) {
@@ -350,11 +368,11 @@
       E.payExp(d, 'sup', E.supWeekly(Math.min(d.sup, 1), d.est.buy, dom));
       const sr = d.pl.inco === 'CIF' ? 1.3 : D.SHIP[d.order.ship].r;
       if (!d.tags.ctry && ((G.cev[S.country] || 0) > G.week || (G.cev[C.country] || 0) > G.week)) {
-        d.tags.ctry = 1; const w = E.ri(2, 4); d.trLeft += w;
+        d.tags.ctry = 1; const w = E.ri(2, 4); d.trLeft += w; d.fmW = (d.fmW || 0) + w;
         E.dlog(d, '現地の混乱で貨物が足止め。' + w + '週の遅れ', 'bad'); E.wl(d.name + ': 現地の混乱で貨物が' + w + '週足止め', 'bad', { d: d.id });
       }
       if (E.rnd() < 0.06 * sr) {
-        d.trLeft++; d.tags.shipDelay = (d.tags.shipDelay || 0) + 1;
+        d.trLeft++; d.tags.shipDelay = (d.tags.shipDelay || 0) + 1; d.fmW = (d.fmW || 0) + 1;
         E.dlog(d, '港の混雑で本船の到着が1週遅れる', 'warn'); E.wl(d.name + ': 港の混雑で到着が1週遅れる', 'warn', { d: d.id });
       }
       if (!d.dmg && !dom && E.rnd() < 0.013 * sr) {
@@ -371,14 +389,26 @@
       if (d.trLeft <= 0) {
         d.phase = 'customs'; d.cusWait = 0;
         E.dlog(d, '本船が入港。通関手続きへ');
-        const ops = s ? s.st.ops : 40;
+        const ops = s ? s.st.ops : 40, dk = S.h.dark;
         const pr = dom ? 0.02 : (0.04 + 0.04 * (D.CTRY[C.country].risk - 1) + (ops < 40 ? 0.05 : 0)) * kn;
-        if (E.rnd() < pr) { d.tags.customs = 1; E.ev('CUSTOMS', { deal: d.id }); }
+        if (!dom && (dk === 'labor' || dk === 'illegal') && E.rnd() < (dk === 'illegal' ? 0.4 : 0.25)) { d.tags.seize = 1; E.ev('SEIZE', { deal: d.id, dk }); }
+        else if (!dom && c.cat === 'food' && E.rnd() < 0.09 * (1.7 - S.h.quality / 100) * (0.4 + c.qs) * (d.order.inspect ? 0.3 : 1) * kn) { d.tags.quar = 1; E.ev('QUAR', { deal: d.id }); }
+        else if (E.rnd() < pr) { d.tags.customs = 1; E.ev('CUSTOMS', { deal: d.id }); }
       }
       return;
     }
     if (d.phase === 'customs') {
       if (d.cusWait > 0) { d.cusWait--; return; }
+      if (d.seizeRoll) { // 差し止めを争った結果
+        d.seizeRoll = false;
+        if (E.rnd() < 0.5) { E.closeLoss(d, 0, '当局は貨物を没収した。代金は丸ごと損失になった'); E.wl(d.name + ': 差し止められた貨物が没収された', 'bad', { d: d.id }); return; }
+        E.dlog(d, '当局が差し止めを解いた', 'good');
+      }
+      if (d.quarRoll) { // 検疫の再検査の結果
+        d.quarRoll = false;
+        if (E.rnd() < (d.order.inspect ? 0.75 : 0.55)) E.dlog(d, '再検査に合格した', 'good');
+        else { d.sellAmt *= 0.5; C.rel = Math.max(0, C.rel - 6); d.tags.downgrade = 1; E.dlog(d, '再検査も不合格。加工用として半値で引き取ってもらうことになった', 'bad'); E.wl(d.name + ': 検疫の再検査も不合格。半値での引き渡しになった', 'bad', { d: d.id }); }
+      }
       E.deliver(d);
       return;
     }
@@ -407,11 +437,23 @@
     }
     d.trLeft = d.trPlan; d.phase = 'ship';
     E.dlog(d, '船積み完了。' + D.CTRY[S.country].n + 'を出港(到着まで約' + d.trPlan + '週)');
+    if (E.needLic(d) && !d.order.lic && E.rnd() < 0.22) { // 該非判定をしていない規制品が税関で止まる
+      const w = E.ri(2, 3); d.trLeft += w; d.tags.exphold = w; G.comp = Math.min(100, G.comp + 8);
+      E.dlog(d, '輸出許可の要否を確認していなかったため、税関で' + w + '週止められた', 'bad');
+      E.ev('EXPHOLD', { deal: d.id, w });
+    }
+    if (d.pl.payC === 'lc') { // L/C決済: 銀行に出す船積書類をそろえる
+      const docs = E.makeDocs(d);
+      if (G.pol.docs && !d.deleg) E.ev('DOCS', { deal: d.id, docs });
+      else E.autoDocs(d, docs);
+    }
   };
 
   E.deliver = function (d) {
     const G = E.G, c = D.COMM[d.cid], S = E.P(d.sid), C = E.P(d.cuid);
-    const late = Math.max(0, G.week - d.due);
+    const cl = d.pl.cl || {};
+    const late = Math.max(0, G.week - d.due - (cl.fm ? (d.fmW || 0) : 0));
+    if (cl.fm && d.fmW && G.week > d.due) E.dlog(d, '不可抗力条項により、現地の混乱や港の事情による' + d.fmW + '週は遅延に数えない', 'good');
     let sales, ar;
     if (d.pl.payC === 'advance') {
       sales = d.adv * (d.sellAmt / d.advBase); ar = 0;
@@ -443,6 +485,12 @@
     S.st.deals++; C.st.deals++;
     [S, C].forEach(p => { const it = p.items.find(i => i.cid === d.cid); if (it) it.cd = G.week + E.ri(2, 4); });
     E.mission('deliver');
+    // 裏の顔のある相手と取引した報いは、あとから来る
+    const dk = C.h.dark, ds = S.h.dark;
+    if (dk === 'front' && D.DUAL.includes(d.cid) && E.rnd() < 0.6) G.bombs.push({ w: G.week + E.ri(6, 20), k: 'DIVERT', pid: C.id, x: sales, did: d.id });
+    if (dk === 'launder' && E.rnd() < 0.45) G.bombs.push({ w: G.week + E.ri(8, 24), k: 'AML', pid: C.id, x: sales, did: d.id });
+    if (ds === 'labor' && E.rnd() < 0.45) G.bombs.push({ w: G.week + E.ri(4, 16), k: 'NGO', pid: S.id, x: sales, did: d.id, cu: C.id });
+    if (ds === 'illegal' && E.rnd() < 0.3) G.bombs.push({ w: G.week + E.ri(4, 16), k: 'ILLEGAL', pid: S.id, x: sales, did: d.id });
     E.wl(d.name + ': ' + C.name + 'に納品した' + (late ? '(' + late + '週遅れ)' : ''), late ? 'warn' : 'good', { d: d.id });
     if (d.defect && E.rnd() < 0.85) {
       const rate = d.defect === 1 ? 0.08 : 0.25; d.tags.claim = rate; S.st.claims++;
@@ -506,6 +554,7 @@
       if (!d.tags.frozen) { d.tags.frozen = 1; E.dlog(d, D.CTRY[C.country].n + 'の送金停止で入金が止まっている', 'bad'); E.wl(d.name + ': ' + D.CTRY[C.country].n + 'の送金停止で入金が止まった', 'bad', { d: d.id }); }
       return;
     }
+    if (C.h.dark === 'launder' && !col.tp) { col.tp = true; E.ev('THIRDPAY', { deal: d.id }); return; }
     if (C.h.fraud && d.est.open) {
       if (C.h.stage > 0) { C.h.stage--; E.collectFull(d); return; }
       E.partnerFail(C, 'vanished'); return;
@@ -514,8 +563,9 @@
     if (d.pl.payC === 'lc') {
       if (!col.lcDisc) {
         col.lcDisc = true;
-        if (E.rnd() < Math.max(0.02, (62 - (s ? s.st.ops : 40)) / 200)) {
-          d.payDue = G.week + E.ri(1, 2); E.payExp(d, 'lc', d.ar * 0.002); d.tags.disc = 1;
+        const miss = d.docMiss != null ? d.docMiss : (E.rnd() < Math.max(0.02, (62 - (s ? s.st.ops : 40)) / 200) ? 1 : 0);
+        if (miss > 0) {
+          d.payDue = G.week + Math.min(3, miss + E.ri(0, 1)); E.payExp(d, 'lc', d.ar * 0.002 * miss); d.tags.disc = miss;
           E.dlog(d, '船積書類にディスクレ(記載の不一致)。訂正で入金が遅れる', 'warn');
           E.wl(d.name + ': 船積書類の不備で銀行の支払いが保留になった', 'warn', { d: d.id });
           return;
@@ -543,7 +593,10 @@
     if (d.phase !== 'collect' || d.ar <= 0.5) return out;
     const failed = C.status === 'bankrupt' || C.status === 'vanished';
     const late = d.overdue > 0 || failed, busy = col.inst || col.legal || col.claim;
-    if (!late) return out;
+    if (!late) {
+      if (d.est.open && !busy && E.pOK(C) && d.payDue != null && d.payDue > G.week) out.push({ k: 'factor', n: '売掛債権を銀行に売る(ファクタリング)', d: '手数料 ' + (E.factorFee(d) * 100).toFixed(1) + '%(' + E.yen(d.ar * E.factorFee(d)) + ')。いますぐ現金になり、貸倒れの心配もなくなる。', off: null });
+      return out;
+    }
     const acted = col.acted === G.week;
     if (!failed && !busy) {
       out.push({ k: 'remind', n: '督促状を送る', d: '費用なし。来週の入金の見込みが少し上がる。', off: acted ? '今週はもう手を打った' : null });
@@ -557,12 +610,18 @@
     }
     return out;
   };
+  E.factorFee = function (d) { const C = E.P(d.cuid), a = C.inv.agency; return 0.02 + 0.008 * (D.CTRY[C.country].risk - 1) + (a && a.score >= 60 ? 0 : 0.02); };
   E.collectAct = function (id, act, staffId) {
     const G = E.G, d = E.DL(id); if (!d) return { ok: false };
     const a = E.colActs(d).find(x => x.k === act);
     if (!a) return { ok: false, msg: 'いまはその手は打てません' };
     if (a.off) return { ok: false, msg: a.off };
     const C = E.P(d.cuid), col = d.col;
+    if (act === 'factor') {
+      const fee = d.ar * E.factorFee(d); E.cash(d.ar - fee, d); E.post(d, 'lc', fee); d.tags.factor = 1;
+      E.dlog(d, '売掛債権 ' + E.yen(d.ar) + ' を銀行に売却(手数料 ' + E.yen(fee) + ')', 'info'); d.ar = 0; E.mission('collect');
+      return { ok: true, msg: '債権を売却し、' + E.yen(fee) + 'の手数料を払って現金化した' };
+    }
     if (act === 'remind') { col.bonus = 0.15; col.acted = G.week; C.rel = Math.max(0, C.rel - 1); E.dlog(d, '督促状を送付'); return { ok: true, msg: '督促状を送りました' }; }
     if (act === 'visit') {
       const s = E.S(staffId); if (!s || E.busy(s)) return { ok: false, msg: '手の空いている担当者を選んでください' };
@@ -580,13 +639,67 @@
     }
     if (act === 'ins') { col.claim = { left: 4, amt: d.ar * (C.status === 'vanished' ? 0.5 : 0.9) }; col.inst = null; E.dlog(d, '貿易保険を請求'); return { ok: true, msg: '保険金を請求しました。支払いは約4週後です' }; }
     if (act === 'writeoff') {
-      const got = C.status === 'bankrupt' ? d.ar * E.rf(0.03, 0.12) : 0;
+      const ret = d.pl.cl && d.pl.cl.ret && C.status !== 'vanished' ? d.ar * 0.35 : 0; // 所有権留保で品物を引き揚げる
+      const got = (C.status === 'bankrupt' ? d.ar * E.rf(0.03, 0.12) : 0) + ret;
       if (got) E.cash(got, d);
       E.post(d, 'bad', d.ar - got); G.stats.badDebt += d.ar - got; d.tags.bad = 1;
-      E.dlog(d, E.yen(d.ar - got) + ' を貸倒れとして処理' + (got ? '(配当 ' + E.yen(got) + ')' : ''), 'bad'); d.ar = 0; col.inst = null;
+      E.dlog(d, E.yen(d.ar - got) + ' を貸倒れとして処理' + (got ? '(' + (ret ? '所有権留保による引き揚げを含め ' : '配当 ') + E.yen(got) + ' を回収)' : ''), 'bad'); d.ar = 0; col.inst = null;
       return { ok: true, msg: '貸倒れ処理をしました' };
     }
     return { ok: false };
+  };
+
+  // 貨物を届けられずに案件を畳む。salvage は貨物を処分して戻ってくる金額
+  E.closeLoss = function (d, salvage, why) {
+    const G = E.G, C = E.P(d.cuid);
+    if (d.paidS < 1) { const b = E.buyJ(d); E.cash(-b, d); d.paidS = b; }
+    if (d.adv > 0) { E.cash(-d.adv, d); d.adv = 0; }
+    if (salvage > 0) { E.cash(salvage, d); E.post(d, 'sales', salvage); }
+    E.post(d, 'cogs', d.paidS);
+    const pen = E.sellJ(d) * 0.02; E.post(d, 'penalty', pen); E.cash(-pen, d);
+    if (C) C.rel = Math.max(0, C.rel - 8);
+    d.ar = 0; d.ap = 0; d.phase = 'review'; d.tags.aborted = 1;
+    G.pending = G.pending.filter(e => e.d.deal !== d.id);
+    E.dlog(d, why, 'bad');
+  };
+
+  /* ---------- 船積書類の点検(L/C決済) ---------- */
+  E.makeDocs = function (d) {
+    const G = E.G, c = D.COMM[d.cid], S = E.P(d.sid), C = E.P(d.cuid), s = E.S(d.staffId);
+    const amt = Math.round(d.sellAmt), last = d.wOrder + d.prodPlan + 1, kc = D.CTRY[C.country], ks = D.CTRY[S.country];
+    const other = arr => { let x, t = 0; do { x = E.pick(arr); } while (t++ < 20 && (x.id === kc.id || x.id === ks.id)); return x; };
+    const near = D.COUNTRIES.filter(k => k.region === kc.region && k.id !== kc.id);
+    const lines = [
+      { k: 'amt', doc: '商業送り状', f: '金額', lc: E.usd(amt), v: E.usd(amt), bad: () => E.usd(Math.round(amt * (E.rnd() < 0.5 ? 1.01 : 0.99))) },
+      { k: 'desc', doc: '商業送り状', f: '品名', lc: c.n, v: c.n, bad: () => c.n + '(加工品)' },
+      { k: 'qty', doc: '包装明細書', f: '数量', lc: E.qty(c, d.qty), v: E.qty(c, d.qty), bad: () => E.qty(c, Math.max(1, Math.round(d.qty * 0.98))) },
+      { k: 'date', doc: '船荷証券', f: '船積日', lc: E.dateShort(last) + 'まで', v: E.dateShort(Math.min(G.week, last)), bad: () => E.dateShort(last + 1) },
+      { k: 'port', doc: '船荷証券', f: '仕向港', lc: kc.city, v: kc.city, bad: () => (near.length ? other(near) : other(D.COUNTRIES)).city },
+      { k: 'cons', doc: '船荷証券', f: '荷受人', lc: '発行銀行の指図人', v: '発行銀行の指図人', bad: () => C.name },
+      { k: 'org', doc: '原産地証明書', f: '原産国', lc: ks.n, v: ks.n, bad: () => other(D.COUNTRIES.filter(k => k.size >= 3)).n }
+    ];
+    const pe = E.clamp((78 - (s ? s.st.ops : 40)) / 170, 0.04, 0.3); // 担当者の実務の力が低いほど間違う
+    const out = lines.map(l => { const ng = E.rnd() < pe; return { k: l.k, doc: l.doc, f: l.f, lc: l.lc, v: ng ? l.bad() : l.v, ng }; });
+    if (G.week > last) { const x = out.find(l => l.k === 'date'); x.v = E.dateShort(G.week); x.ng = true; } // 本当に船積期限を過ぎている
+    return out;
+  };
+  E.autoDocs = function (d, docs) {
+    const s = E.S(d.staffId), pf = E.clamp(((s ? s.st.ops : 40) + 25) / 100, 0.3, 0.97);
+    d.docMiss = docs.filter(l => l.ng && E.rnd() > pf).length;
+  };
+  E.resolveDocs = function (evId, marks, delegate) {
+    const G = E.G, idx = G.pending.findIndex(e => e.id === evId); if (idx < 0) return { ok: false };
+    const ev = G.pending[idx], d = E.DL(ev.d.deal), docs = ev.d.docs; G.pending.splice(idx, 1);
+    if (!d || d.phase === 'cancelled') return { ok: false };
+    if (delegate) { E.autoDocs(d, docs); E.dlog(d, '船積書類の点検を担当者に任せた'); return { ok: true, delegate: true, n: docs.filter(l => l.ng).length, missed: d.docMiss }; }
+    marks = marks || [];
+    const ng = docs.filter(l => l.ng), found = ng.filter(l => marks.includes(l.k)), wrong = marks.filter(k => !docs.find(l => l.k === k).ng);
+    d.docMiss = ng.length - found.length;
+    E.payExp(d, 'misc', found.length * 2 + wrong.length * 3);
+    d.tags.docs = { n: ng.length, found: found.length, wrong: wrong.length };
+    if (ng.length && !d.docMiss) E.grow(G.staff.find(x => x.you), 'ops', 0.6);
+    E.dlog(d, '船積書類を点検。食い違い' + ng.length + 'か所のうち' + found.length + 'か所を直して銀行に提出' + (d.docMiss ? '(' + d.docMiss + 'か所を見落とした)' : ''), d.docMiss ? 'warn' : 'good');
+    return { ok: true, n: ng.length, found: found.map(l => l.k), missed: ng.filter(l => !marks.includes(l.k)).map(l => l.k), wrong };
   };
 
   /* ---------- 相手先の破綻 ---------- */
@@ -639,7 +752,7 @@
   /* ---------- レビュー ---------- */
   E.reviewData = function (d) {
     const a = d.a, e = d.est, net = E.dealNet(d), S = E.P(d.sid), C = E.P(d.cuid), t = d.tags;
-    const bad = t.late || t.claim || t.bad || t.supFail || t.custFail || t.fraud || t.misremit || t.bribe || t.hush;
+    const bad = t.late || t.claim || t.bad || t.supFail || t.custFail || t.fraud || t.misremit || t.bribe || t.hush || t.seize || t.quar || t.exphold || t.tp || t.aborted;
     const base = d.planNet != null ? d.planNet : e.net;
     const ratio = base > 0 ? net / base : (net > 0 ? 1 : -1);
     const rank = net < 0 ? 'D' : ratio >= 0.97 && !bad && !t.delay && !t.overdue ? 'S' : ratio >= 0.85 ? 'A' : ratio >= 0.5 ? 'B' : 'C';
@@ -661,6 +774,13 @@
     if (t.bribe) f.push({ k: 'bad', t: '不正な便宜供与に手を染めた(コンプライアンス違反)' });
     if (t.shipDelay || t.ctry) f.push({ k: 'warn', t: '輸送の遅れ' });
     if (t.ctryP) f.push({ k: 'warn', t: '仕入国の混乱で生産が止まった' });
+    if (t.seize) f.push({ k: 'bad', t: '輸入国の当局に貨物を差し止められた(仕入先の人権・調達の問題)' });
+    if (t.quar) f.push({ k: 'bad', t: '検疫で不合格' + (d.order && !d.order.inspect ? '(船積み前検査を付けていなかった)' : '') });
+    if (t.exphold) f.push({ k: 'bad', t: '輸出許可の確認を怠り、税関で' + t.exphold + '週止められた' });
+    if (t.docs) f.push({ k: t.docs.found === t.docs.n ? 'good' : 'warn', t: '船積書類の点検: 食い違い' + t.docs.n + 'か所のうち' + t.docs.found + 'か所を発見' + (t.docs.wrong ? '、見当違い' + t.docs.wrong + 'か所' : '') });
+    if (t.factor) f.push({ k: 'info', t: '売掛債権を銀行に売って早期に現金化した' });
+    if (t.tp) f.push({ k: 'bad', t: '取引と無関係の第三者からの入金を受け取った' });
+    if (t.aborted && !t.seize && !t.quar) f.push({ k: 'bad', t: '貨物を届けられず、案件を畳んだ' });
     if (t.disc) f.push({ k: 'warn', t: '船積書類の不備で入金が遅れた' });
     if (t.misremit) f.push({ k: 'bad', t: '誤送金が発生した' });
     if (t.overdue) f.push({ k: 'warn', t: '入金が' + t.overdue + '週遅れた' });

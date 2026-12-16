@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const D = window.DATA, E = window.E;
-  const U = window.U = { tab: 'home', sub: { partners: 'all', deals: 'live', org: 'staff' }, sheets: [], exp: {}, evOpen: false, dialog: null, animS: false, animD: false, TABS: {}, SHEET: {}, act: {}, chg: {} };
+  const U = window.U = { tab: 'home', sub: { partners: 'all', deals: 'live', org: 'staff', market: 'comm' }, wreg: 'EA', docMarks: {}, sheets: [], exp: {}, evOpen: false, dialog: null, animS: false, animD: false, TABS: {}, SHEET: {}, act: {}, chg: {} };
 
   const ICON = {
     home: 'M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z',
@@ -56,7 +56,9 @@
   };
   U.pctS = v => (v >= 0 ? '+' : '−') + Math.abs(v * 100).toFixed(1) + '%';
   U.ctry = id => D.CTRY[id].n;
-  U.riskChip = id => { const k = D.CTRY[id]; return id === 'JP' ? '' : U.chip('国リスク ' + D.RISK[k.risk], k.risk >= 4 ? 'r' : k.risk === 3 ? 'w' : 'g'); };
+  U.riskCls = k => (k.risk >= 5 ? 'r' : k.risk >= 3 ? 'w' : 'g');
+  U.riskW = k => ['', '低い', 'やや低い', '中くらい', '高い', '非常に高い'][k.risk];
+  U.riskChip = id => { const k = D.CTRY[id]; return id === 'JP' ? '' : U.chip('OECD' + E.catLabel(k), k.risk >= 4 ? 'r' : k.risk === 3 ? 'w' : 'g'); };
   const PH = ['approved', 'prod', 'ship', 'customs', 'collect', 'review', 'done'];
   const PHN = ['発注', '生産', '輸送', '通関', '回収', 'レビュー'];
   U.stepper = function (d, mini) {
@@ -198,14 +200,23 @@
     U.dialog = { kind: 'bad', title: 'ここまで', body: '<p>' + E.OVER_T[G.over.reason] + '</p><p class="sm dim">' + E.dateStr(G.over.w) + ' / 累計の純利益 ' + yen(G.cum) + ' / 完了した案件 ' + G.stats.deals + '件</p>', btns: [{ l: '最初からやり直す', a: 'restart', cls: 'pri' }] };
     U.animD = true; U.render();
   };
-  U.act.restart = function () { E.wipe(); E.G = null; U.dialog = null; U.sheets = []; U.tab = 'home'; U.evOpen = false; U.render(); window.scrollTo(0, 0); };
+  U.act.restart = function () { E.wipe(); E.G = null; U.dialog = null; U.docRes = null; U.docMarks = {}; U.sheets = []; U.tab = 'home'; U.evOpen = false; U.render(); window.scrollTo(0, 0); };
 
   U.dialogHtml = function () {
     const G = E.G;
     const wrap = (kind, inner) => '<div class="mod c" role="alertdialog" aria-modal="true"><div class="dlg ' + (kind || '') + ' ' + (U.animD ? 'in' : '') + '">' + inner + '</div></div>';
+    if (U.docRes) {
+      const x = U.docRes, r = x.r;
+      const tag = l => r.found.includes(l.k) ? '<span class="xs g">見つけて直した</span>' : r.missed.includes(l.k) ? '<span class="xs r">見落とした</span>' : r.wrong.includes(l.k) ? '<span class="xs w">見当違い</span>' : '';
+      return wrap(r.missed.length ? 'bad' : 'warn', '<h2>点検の結果</h2><p class="sm">食い違いは' + r.n + 'か所。' + r.found.length + 'か所を見つけた' + (r.missed.length ? '。<b class="r">' + r.missed.length + 'か所を見落とした</b>' : '') + (r.wrong.length ? '。合っている行に印を付けたのが' + r.wrong.length + 'か所' : '') + '。</p>' +
+        x.docs.filter(l => l.ng || r.wrong.includes(l.k)).map(l => '<div class="card" style="padding:6px 10px;margin-bottom:5px"><span class="t sm"><span>' + l.doc + ' <span class="dim" style="font-weight:400">' + l.f + '</span></span>' + tag(l) + '</span><span class="s num">L/C: ' + h(l.lc) + '<br>書類: <b style="color:var(--ink)">' + h(l.v) + '</b></span></div>').join('') +
+        '<p class="sm dim">' + (r.missed.length ? '見落とした食い違いは、銀行で指摘されると入金が遅れ、手数料がかかる。' : '') + (r.wrong.length ? '合っている書類を作り直させた手間は、経費になった。' : '') + '</p>' +
+        '<div class="fx mt12" style="justify-content:flex-end"><button class="b pri" data-a="docResOk">分かった</button></div>');
+    }
     if (U.evOpen && G.pending.length) {
       const ev = G.pending[0], v = E.evView(ev), n = G.pending.length;
       if (v.special === 'YEAREND') return wrap('', U.yearEnd(ev.d));
+      if (v.special === 'DOCS') return wrap('warn', U.docsDlg(ev, n));
       let s = (n > 1 ? '<div class="who">対応が必要な事案 残り' + n + '件</div>' : '') + '<h2>' + h(v.title) + '</h2>';
       if (v.deal) { const d = E.DL(v.deal); if (d) s += '<div class="who">' + h(d.name) + ' / ' + h(E.P(d.sid).name) + ' から ' + h(E.P(d.cuid).name) + ' へ</div>'; }
       s += '<p>' + h(v.body) + '</p>';
@@ -222,6 +233,31 @@
     }
     return '';
   };
+  U.docsDlg = function (ev, n) {
+    const d = E.DL(ev.d.deal), docs = ev.d.docs, mk = U.docMarks, cnt = docs.filter(l => mk[l.k]).length, st = E.S(d.staffId);
+    let s = (n > 1 ? '<div class="who">対応が必要な事案 残り' + n + '件</div>' : '') + '<h2>船積書類の点検</h2><div class="who">' + h(d.name) + ' / ' + h(E.P(d.cuid).name) + '宛</div>' +
+      '<p class="sm">L/C決済では、銀行は書類だけを見る。L/Cの条件と1か所でも食い違えば、支払いは止まる。' + h(st ? st.name : '担当者') + 'がそろえた書類を、銀行に出す前に見比べる。食い違っている行を押して印を付ける。</p>';
+    s += docs.map(l => '<button class="card ' + (mk[l.k] ? 'on' : '') + '" style="padding:6px 10px;margin-bottom:5px" data-a="docMark" data-k="' + l.k + '"><span class="t sm"><span>' + l.doc + ' <span class="dim" style="font-weight:400">' + l.f + '</span></span><span class="xs ' + (mk[l.k] ? 'r' : 'dim') + '">' + (mk[l.k] ? '食い違い' : '') + '</span></span><span class="s num">L/C: ' + h(l.lc) + '<br>書類: <b style="color:var(--ink)">' + h(l.v) + '</b></span></button>').join('');
+    s += '<button class="opt" data-a="docGo"><b>' + (cnt ? '印を付けた' + cnt + 'か所を直させて、銀行に出す' : '食い違いはない。このまま銀行に出す') + '</b><span>見落とせば入金が遅れ、手数料がかかる。見当違いの指摘は作り直しの手間になる</span></button>' +
+      '<button class="opt" data-a="docAuto"><b>担当者に任せる</b><span>' + h(st ? st.name + '(実務 ' + st.st.ops + ')' : '担当者') + 'が自分で見直す。組織タブのルールで、いつも任せる設定にもできる</span></button>';
+    return s;
+  };
+  U.act.docMark = d => { U.docMarks[d.k] = !U.docMarks[d.k]; U.render(); };
+  const docDone = function (r, docs) {
+    U.docMarks = {}; U.animD = true;
+    if (r.ok) {
+      if (r.delegate) U.tip('書類の点検を担当者に任せた', 'info');
+      else if (!r.n && !r.wrong.length) U.tip('書類に食い違いはなかった。そのまま銀行に出した', 'good');
+      else if (!r.missed.length && !r.wrong.length) U.tip('食い違い' + r.n + 'か所をすべて見つけて直させた', 'good');
+      else U.docRes = { r, docs };
+    }
+    const G = E.G; if (!G.pending.length) U.evOpen = false;
+    E.save(); U.render();
+  };
+  U.act.docGo = function () { const ev = E.G.pending[0]; if (!ev || ev.type !== 'DOCS') return; const docs = ev.d.docs; docDone(E.resolveDocs(ev.id, Object.keys(U.docMarks).filter(k => U.docMarks[k]), false), docs); };
+  U.act.docResOk = function () { U.docRes = null; U.animD = true; U.render(); };
+  U.act.docAuto = function () { const ev = E.G.pending[0]; if (!ev || ev.type !== 'DOCS') return; docDone(E.resolveDocs(ev.id, [], true)); };
+
   U.yearEnd = function (x) {
     const G = E.G, hst = G.fyHist.find(f => f.fy === x.fy) || G.fyHist[G.fyHist.length - 1], f = hst.f;
     let s = '<div class="fx sb"><h2>' + E.fyLabel(x.fy) + 'の決算</h2>' + U.hk(x.grade, 'h in') + '</div>';
@@ -284,7 +320,9 @@
   /* ---------- 市況 ---------- */
   U.TABS.market = function () {
     const G = E.G, fh = G.fx.h, fc = fh.length > 1 ? fh[fh.length - 1] / fh[fh.length - 2] - 1 : 0;
-    let s = '<section class="sh"><h2><span>為替</span>' + ic('yen') + '</h2><div class="row"><div class="f1"><div class="t num">1ドル = ' + G.fx.r.toFixed(2) + '円</div><div class="s">前週比 <span class="' + (fc > 0 ? 'w' : 'g') + ' num">' + (fc > 0 ? '円安 ' : '円高 ') + Math.abs(fc * 100).toFixed(1) + '%</span>。円安は輸入の仕入れを高く、輸出の売上を大きくする</div></div>' + U.spark(fh.slice(-24), 84, 30) + '</div></section>';
+    const seg = '<div class="seg mat">' + [['comm', '商品と為替'], ['world', '国・地域 ' + D.COUNTRIES.length]].map(x => '<button class="' + (U.sub.market === x[0] ? 'on' : '') + '" data-a="sub" data-t="market" data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
+    if (U.sub.market === 'world') return seg + U.worldTab();
+    let s = seg + '<section class="sh"><h2><span>為替</span>' + ic('yen') + '</h2><div class="row"><div class="f1"><div class="t num">1ドル = ' + G.fx.r.toFixed(2) + '円</div><div class="s">前週比 <span class="' + (fc > 0 ? 'w' : 'g') + ' num">' + (fc > 0 ? '円安 ' : '円高 ') + Math.abs(fc * 100).toFixed(1) + '%</span>。円安は輸入の仕入れを高く、輸出の売上を大きくする</div></div>' + U.spark(fh.slice(-24), 84, 30) + '</div></section>';
     Object.keys(D.CATS).forEach(cat => {
       const c0 = D.CATS[cat], open = E.catOpen(cat);
       s += '<section class="sh"' + (open ? '' : ' style="opacity:.62"') + '><h2><span>' + c0.n + '</span>' + (open ? ic(c0.ic) : '<span class="ch">' + D.RANKS[c0.rank].n + 'から扱える</span>') + '</h2><div>' +
@@ -307,9 +345,42 @@
     const rows = (role, arr) => arr.length ? arr.map(x => { const q = E.quote(x, cid), busy = E.itemBusy(x, cid); return '<button class="row" data-a="open" data-t="partner" data-id="' + x.id + '"><div class="f1"><div class="t">' + h(x.name) + '</div><div class="s">' + U.ctry(x.country) + (busy ? '。' + busy : '') + '</div></div><div class="rt num"><div class="b6">' + E.usd(q.price) + '</div><div class="xs ' + (role === 'S' ? 'g' : 'dim') + '">相場比 ' + U.pctS(q.price / p.p - 1) + '</div></div></button>'; }).join('') : '<div class="empty">' + (role === 'S' ? '売ってくれる相手' : '買ってくれる相手') + 'がまだいない。取引先タブから開拓しよう。</div>';
     const Ss = lst('S'), Cs = lst('C');
     s += '<h3 class="sec">仕入先 <small>売ってくれる相手</small></h3>' + rows('S', Ss) + '<h3 class="sec">販売先 <small>買ってくれる相手(着値)</small></h3>' + rows('C', Cs);
-    s += '<div class="note">産地: ' + D.COUNTRIES.filter(k => k.sells.includes(cid)).map(k => k.n).join('、') + '<br>主な需要地: ' + D.COUNTRIES.filter(k => k.buys.includes(cid)).slice(0, 6).map(k => k.n).join('、') + '</div>';
+    const top = arr => arr.slice().sort((a, b) => b.size - a.size).slice(0, 10).map(k => k.n).join('、');
+    s += '<div class="note">主な産地: ' + top(D.COUNTRIES.filter(k => k.sells.includes(cid))) + '<br>主な需要地: ' + top(D.COUNTRIES.filter(k => k.buys.includes(cid))) + '</div>';
     return { title: c.n, body: s, foot: Ss.length && Cs.length ? '<button class="b go blk" data-a="planNew" data-cid="' + cid + '">この商材で案件を計画する</button>' : '' };
   };
+
+  /* ---------- 国・地域 ---------- */
+  U.chg.wreg = v => { U.wreg = v; U.render(); };
+  U.worldTab = function () {
+    const G = E.G, cnt = {};
+    G.partners.forEach(p => { if (E.pOK(p)) cnt[p.country] = (cnt[p.country] || 0) + 1; });
+    let s = '<select class="mb8" data-c="wreg" aria-label="地域">' + D.REGION_ORDER.map(r => '<option value="' + r + '" ' + (U.wreg === r ? 'selected' : '') + '>' + D.REGION[r] + '(' + D.COUNTRIES.filter(k => k.region === r).length + ')</option>').join('') + '</select>';
+    const ks = D.COUNTRIES.filter(k => k.region === U.wreg).slice().sort((a, b) => b.size - a.size || a.cat - b.cat);
+    s += '<section class="sh"><h2><span>' + D.REGION[U.wreg] + '</span>' + ic('globe') + '</h2><div>' + ks.map(k => {
+      const rx = D.RX[k.id];
+      return '<button class="row" data-a="open" data-t="ctry" data-k="' + k.id + '"><div class="f1"><div class="t">' + k.n + (cnt[k.id] ? ' ' + U.chip('取引先 ' + cnt[k.id], 'gr') : '') + (rx ? ' ' + U.chip(rx.all ? '取引禁止' : '輸出入規制', 'r') : '') + '</div><div class="s">' + (k.id === 'JP' ? '本国' : '日本から' + E.transit('JP', k.id) + '週') + (k.sells.length ? ' / ' + k.sells.slice(0, 3).map(c => D.COMM[c].n).join('・') : '') + '</div></div><span class="xs num ' + U.riskCls(k) + '" style="white-space:nowrap">' + E.catLabel(k) + '</span>' + ic('go', 'go') + '</button>';
+    }).join('') + '</div></section>';
+    return s + '<div class="xs" style="color:var(--mat-ink);opacity:.8">リスク区分はOECDのカントリーリスク分類(0が最も低く、7が最も高い。2026年7月時点)。対外債務を返せなくなるおそれ、送金の規制、戦争や災害を見たもので、その国の政治や社会の良し悪しを評価したものではない。</div>';
+  };
+  U.SHEET.ctry = function (id) {
+    const G = E.G, k = D.CTRY[id]; if (!k) return null;
+    const rx = D.RX[id], ps = G.partners.filter(p => p.country === id && E.pOK(p));
+    const chips = arr => arr.length ? '<div class="fx wrap" style="gap:5px">' + arr.map(c => U.chip(D.COMM[c].n + (E.catOpen(D.COMM[c].cat) ? '' : '(未解禁)'), E.catOpen(D.COMM[c].cat) ? 'gr' : '')).join('') + '</div>' : '<div class="sm dim">このゲームで扱う商材では、ほとんどない。</div>';
+    let s = '<div class="form c3">' + U.fc('地域', D.REGION[k.region]) + U.fc('主な商都', k.city) + U.fc('経済の規模', ['', 'ごく小さい', '小さい', '中くらい', '大きい', 'とても大きい', '世界最大級'][k.size]) +
+      U.fc('OECDリスク区分', '<span class="' + U.riskCls(k) + '">' + (k.un ? '区分なし' : k.cat + ' <small>/ 7</small>') + '</span>') + U.fc('リスクの水準', U.riskW(k)) + U.fc('日本からの輸送', id === 'JP' ? '<small>国内</small>' : E.transit('JP', id) + '週' + (k.ll ? '<small> 内陸国</small>' : '')) + '</div>';
+    if (rx) s += '<div class="note r">' + rx.note + '</div>';
+    if (k.un) s += '<div class="note">OECDの一覧にない国。このゲームでは区分6相当のリスクとして扱う。</div>';
+    if (D.EPA[id]) s += '<div class="note">日本とのEPA・貿易協定がある。日本との輸出入では、発注のときに原産地証明を取れば関税が下がる。</div>';
+    if (!(rx && rx.all)) {
+      s += '<h3 class="sec">主な輸出品 <small>仕入先が見つかる</small></h3>' + chips(k.sells) + '<h3 class="sec">買い付けの多い品 <small>販売先が見つかる</small></h3>' + chips(k.buys.slice(0, 14));
+      s += '<div class="xs dim mt8">リスク区分が高い国ほど、相手の経営が不安定で、送金や港が止まる事態が起きやすい。掛けで売るならL/Cか貿易保険で守る。</div>';
+    }
+    s += '<h3 class="sec">この国の取引先 <small>' + ps.length + '社</small></h3>' + (ps.length ? ps.map(p => '<button class="row" style="padding-left:0;padding-right:0" data-a="open" data-t="partner" data-id="' + p.id + '">' + U.rm(p.role) + '<div class="f1"><div class="t">' + h(p.name) + '</div><div class="s">' + p.items.map(i => D.COMM[i.cid].n).join('・') + '</div></div>' + ic('go', 'go') + '</button>').join('') : '<div class="sm dim">まだいない。</div>');
+    const can = id !== 'JP' && !(rx && rx.all) && (k.sells.concat(k.buys)).some(c => E.catOpen(D.COMM[c].cat));
+    return { title: k.n, body: s, foot: can ? '<button class="b go blk" data-a="tripTo" data-k="' + id + '">この国へ開拓出張を出す</button>' : '' };
+  };
+  U.act.tripTo = function (d) { U.pro.m = 'trip'; U.pro.country = d.k; U.pro.reg = D.CTRY[d.k].region; U.sheets = []; U.open('prospect', null); };
 
   /* ---------- はじまり ---------- */
   U.startScreen = function () {

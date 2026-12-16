@@ -80,7 +80,7 @@
           { l: '通関業者に追加で頼む', h: '費用 ' + E.yen(Math.max(10, d.est.sell * 0.003)) + '。遅れなし' },
           { l: '自分たちで対応する', h: '費用なし。1〜2週の遅れ' }
         ];
-        if (k.corr >= 0.45) o.push({ l: '係官に「便宜」を頼む', h: '早いが、贈賄にあたる' });
+        if (k.risk >= 4) o.push({ l: '仲介人の言う「特別な手数料」を払う', h: '早いが、係官への賄賂にあたる' });
         return { kind: 'warn', title: '税関で貨物が止められた', deal: d.id, body: k.n + 'の税関が書類の追加提出を求め、貨物が保税倉庫で止まっている。', opts: o };
       }
       case 'OVERDUE':
@@ -148,6 +148,53 @@
         const v = G.invs.find(i => i.id === x.inv);
         return { kind: 'bad', title: '投資先の減損', body: v.name + 'の収益が計画を大きく下回り続けている。帳簿価額を ' + E.yen(x.im) + ' 切り下げた。', opts: ack };
       }
+      case 'QUAR':
+        return {
+          kind: 'bad', title: '検疫で不合格', deal: d.id,
+          body: D.CTRY[C.country].n + 'の検疫で、' + c.n + 'から基準を超える残留物が検出された。このままでは輸入できない。' + (d.order.inspect ? '' : '船積み前検査を付けていれば、出荷前に分かったはずだ。'),
+          opts: [
+            { l: '再検査を申請する', h: '1〜2週の遅れ。通る見込み ' + (d.order.inspect ? '75' : '55') + '%。落ちれば半値での引き渡し' },
+            { l: '加工用に格下げして引き取ってもらう', h: '売値が4割下がる。遅れはない' },
+            { l: '仕入先に積み戻す', h: '販売先に違約金2%。仕入代金は仕様書の精度(' + D.SPEC[d.order.spec].n + ')に応じて取り戻す' }
+          ]
+        };
+      case 'SEIZE': {
+        const audited = S.inv.esg && !S.inv.esg.bad;
+        return {
+          kind: 'bad', title: '当局が貨物を差し止め', deal: d.id,
+          body: D.CTRY[C.country].n + 'の当局が、' + S.name + 'から仕入れた' + c.n + 'を港で差し止めた。' + (x.dk === 'labor' ? '強制労働で作られた疑いがあるという。' : '違法に伐採・漁獲・採掘された疑いがあるという。') + (audited ? '手元には、問題なしとした監査報告書がある。' : '仕入先の人権・環境の監査はしていなかった。'),
+          opts: [
+            { l: '書類を出して争う', h: '4週かかる。差し止めが解かれる見込みは五分。負ければ没収' },
+            { l: '積み戻して別の国で処分する', h: '仕入値の55%で処分。販売先に違約金2%' }
+          ]
+        };
+      }
+      case 'EXPHOLD':
+        return { kind: 'bad', title: '輸出許可の確認もれ', deal: d.id, body: c.n + 'は軍事転用のおそれがある品目にあたる。該非判定をしないまま船積みしようとして、税関で' + x.w + '週止められた。無許可輸出の一歩手前で、社内でも問題になっている。', opts: ack };
+      case 'THIRDPAY':
+        return {
+          kind: 'warn', title: '見知らぬ会社からの入金', deal: d.id,
+          body: C.name + 'が、代金 ' + E.yen(d.ar) + ' を「グループ会社から払う」と言ってきた。送金元は、この取引と何の関係もない第三国の法人だ。',
+          opts: [{ l: '本人名義での支払いを求める', h: '入金は少し遅れる' }, { l: 'そのまま受け取る', h: '予定どおり入金される。資金の出どころは分からない' }]
+        };
+      case 'DOCS': return { special: 'DOCS', deal: d.id, opts: ack };
+      case 'SHADY': {
+        const t = D.SHADY[x.k];
+        const found = x.known === 'bad' ? '【調査の結果】懸念を裏づける事実が出てきた。この話は黒だ。' : x.known === 'clean' ? '【調査の結果】調べたかぎり、不審な点は出てこなかった。' : x.known === 'unclear' ? '【調査の結果】白とも黒とも言い切れる材料は出てこなかった。' : '';
+        const o = [{ l: '断る', h: '何も起きない' }];
+        if (!x.known) o.push({ l: '裏を取ってから決める', h: '調査費 ' + E.yen(Math.max(20, x.x * 0.004)) + '。2週後に結果が出る' });
+        o.push({ l: '話に乗る', h: '利益 ' + E.yen(x.x * t.gain) + ' がすぐ入る' });
+        return { kind: 'warn', title: t.t, body: t.b + ' 金額は' + E.yen(x.x) + '。' + (found ? ' ' + found : ''), opts: o };
+      }
+      case 'BOMB': {
+        const yen = E.yen;
+        if (x.t === 'DIVERT') return { kind: 'bad', title: '迂回輸出が発覚', body: p.name + 'に売った品が、輸出の禁じられた先へ転売されていた。' + (x.checked ? '最終需要者を確認し誓約書を取っていたため、当局の処分は注意にとどまった。' : '最終需要者を確かめていなかった。当局から' + yen(x.fine) + 'の制裁金と厳重な処分を受けた。') + '同社との取引は停止される。', opts: ack };
+        if (x.t === 'AML') return { kind: 'bad', title: '資金洗浄の疑いで当局が照会', body: p.name + 'との取引が、犯罪収益の洗浄に使われた疑いで調べられている。' + (x.checked ? '実質的支配者を確認した記録を出し、関与はないと認められた。' : '相手が何者かを確かめた記録がなく、' + yen(x.fine) + 'の損失処理と重い処分を受けた。') + '同社との取引は停止される。', opts: ack };
+        if (x.t === 'NGO') return { kind: 'bad', title: '仕入先の強制労働が報じられた', body: '人権団体の報告書が、' + p.name + 'の工場での強制労働を告発した。' + (x.checked ? '監査を行い問題なしとの報告を得ていたことを説明し、批判は限られた。' : '買い手として会社の名前が載った。販売先からも説明を求められ、評判に大きな傷がついた。') + 'この先も取引を続けるかは、あなたが決める。', opts: ack };
+        if (x.t === 'ILLEGAL') return { kind: 'bad', title: '違法な調達が発覚', body: p.name + 'から仕入れた品に、許可のない伐採地・漁場・採掘地のものが混じっていたと当局が発表した。' + (x.checked ? '監査の記録があったため、処分は注意にとどまった。' : yen(x.fine) + 'の損失処理と処分を受けた。'), opts: ack };
+        const t = D.SHADY[x.tk];
+        return { kind: 'bad', title: t.t + 'の結末', body: t.bad + ' 損失は' + yen(x.loss) + '。', opts: ack };
+      }
       case 'YEAREND': return { special: 'YEAREND', opts: ack };
       default: return { kind: 'info', title: 'お知らせ', body: '', opts: ack };
     }
@@ -206,11 +253,11 @@
         const base = d.arBook * x.rate; let loss = base;
         if (i === 0) { C.rel = Math.min(100, C.rel + 2); say('クレームに全額応じ、' + E.yen(loss) + 'を値引きした', 'warn'); }
         else if (i === 1) {
-          if (E.rnd() < E.clamp(0.3 + (s ? s.st.sales : 40) * 0.005, 0, 0.9)) { loss = base / 2; say('交渉の末、値引きを半額の' + E.yen(loss) + 'に抑えた', 'good'); E.grow(s, 'sales', 0.4); }
+          if (E.rnd() < E.clamp(0.3 + (s ? s.st.sales : 40) * 0.005 + (d.pl.cl && d.pl.cl.arb ? 0.15 : 0), 0, 0.9)) { loss = base / 2; say('交渉の末、値引きを半額の' + E.yen(loss) + 'に抑えた', 'good'); E.grow(s, 'sales', 0.4); }
           else { C.rel = Math.max(0, C.rel - 3); say('交渉は通らず、' + E.yen(loss) + 'を値引きした', 'bad'); }
         } else {
           C.rel = Math.max(0, C.rel - 12);
-          if (E.rnd() < 0.6) { loss = base * 1.2; d.disputed = true; say(C.name + 'は支払いから' + E.yen(loss) + 'を一方的に差し引くと通告してきた', 'bad'); }
+          if (E.rnd() < (d.pl.cl && d.pl.cl.arb ? 0.25 : 0.6)) { loss = base * 1.2; d.disputed = true; say(C.name + 'は支払いから' + E.yen(loss) + 'を一方的に差し引くと通告してきた', 'bad'); }
           else { loss = 0; say(C.name + 'は不満を残しつつ引き下がった', 'warn'); }
         }
         if (loss > 0) {
@@ -263,6 +310,38 @@
         }
         break;
       }
+      case 'QUAR':
+        if (i === 0) { d.cusWait = E.ri(1, 2); d.quarRoll = true; say('再検査を申請した。結果は' + d.cusWait + '週後', 'warn'); }
+        else if (i === 1) { d.sellAmt *= 0.6; C.rel = Math.max(0, C.rel - 3); d.tags.downgrade = 1; say('加工用に格下げし、4割引で引き取ってもらうことにした', 'warn'); }
+        else { const sv = E.buyJ(d) * D.SPEC[d.order.spec].rec * (S.h.integ > 35 ? 1 : 0.3); S.rel = Math.max(0, S.rel - 5); E.closeLoss(d, sv, '検疫不合格の貨物を仕入先に積み戻した。' + E.yen(sv) + 'を取り戻した'); msg = '貨物を積み戻した。仕入先から' + E.yen(sv) + 'を取り戻した'; kind = 'bad'; }
+        break;
+      case 'SEIZE':
+        if (!(S.inv.esg && !S.inv.esg.bad)) { G.comp = Math.min(100, G.comp + 10); E.repUp(-4); }
+        S.exposed = x.dk === 'labor' ? 'NGO' : 'ILLEGAL';
+        if (i === 0) { d.cusWait = 4; d.seizeRoll = true; say('当局に書類を出して争う。結論は4週後', 'warn'); }
+        else { const sv = E.buyJ(d) * 0.55; E.closeLoss(d, sv, '差し止められた貨物を積み戻し、' + E.yen(sv) + 'で処分した'); msg = '貨物を積み戻して処分した'; kind = 'bad'; }
+        break;
+      case 'THIRDPAY':
+        if (i === 0) { C.rel = Math.max(0, C.rel - 3); d.payDue = G.week + E.ri(1, 2); say('本人名義の口座から払うよう求めた', 'good'); }
+        else {
+          G.comp = Math.min(100, G.comp + 12); d.tags.tp = 1; E.collectFull(d);
+          if (!G.bombs.some(b => b.k === 'AML' && b.did === d.id)) G.bombs.push({ w: G.week + E.ri(6, 16), k: 'AML', pid: C.id, x: d.arBook, did: d.id });
+          say('第三者からの入金をそのまま受け取った', 'bad');
+        }
+        break;
+      case 'SHADY': {
+        const t = D.SHADY[x.k], inv = !x.known && i === 1, take = x.known ? i === 1 : i === 2;
+        if (inv) { E.sga(Math.max(20, x.x * 0.004)); G.bombs.push({ w: G.week + 2, k: 'SHADYR', tk: x.k, x: x.x, bad: x.bad }); msg = '調査会社に裏取りを頼んだ。結果は2週後'; }
+        else if (take) {
+          const g = x.x * t.gain; G.cash += g; G.fy.other += g;
+          if (x.bad) { G.bombs.push({ w: G.week + E.ri(5, 20), k: 'SHADYB', tk: x.k, x: x.x }); if (x.known === 'bad') G.comp = Math.min(100, G.comp + 10); msg = '話に乗り、' + E.yen(g) + 'を手にした'; kind = 'warn'; }
+          else { E.repUp(1); msg = '話に乗り、' + E.yen(g) + 'を手にした。' + t.clean; kind = 'good'; }
+        } else {
+          if (x.bad) { E.repUp(0.5); if (E.rnd() < 0.6) G.bombs.push({ w: G.week + E.ri(4, 14), k: 'SHADYN', tk: x.k }); }
+          msg = '話を断った'; kind = 'info';
+        }
+        break;
+      }
       case 'OVERRUN': {
         const v = G.invs.find(k => k.id === x.inv), you = G.staff.find(k => k.you); if (!v) break;
         const amt = v.cost * x.pct;
@@ -280,7 +359,7 @@
   /* ---------- 部下の起案 ---------- */
   E.genProposal = function (s) {
     const G = E.G, combos = [];
-    const Ss = G.partners.filter(p => p.role === 'S' && E.pOK(p)), Cs = G.partners.filter(p => p.role === 'C' && E.pOK(p));
+    const Ss = G.partners.filter(p => p.role === 'S' && E.pOK(p) && p.pol !== 'no'), Cs = G.partners.filter(p => p.role === 'C' && E.pOK(p) && p.pol !== 'no');
     Ss.forEach(S => S.items.forEach(it => {
       if (!E.catOpen(D.COMM[it.cid].cat) || E.itemBusy(S, it.cid)) return;
       Cs.forEach(C => { if (C.items.some(j => j.cid === it.cid) && !E.itemBusy(C, it.cid) && !G.props.some(x => x.pl.cid === it.cid && (x.pl.sid === S.id || x.pl.cuid === C.id))) combos.push([it.cid, S.id, C.id]); });
@@ -332,7 +411,12 @@
       if (E.sevFlag(S) || E.sevFlag(C)) pr.dead = true;
     } else if (c === 'C_OLD') { E.sga(E.invCost(C, 'agency')); E.doInv(C, 'agency', null); }
     else if (c === 'REDFLAG') pr.dead = true;
-    else if (['C_NOINV', 'C_LIMIT', 'RATING', 'CTRY'].includes(c)) {
+    else if (c === 'KYC') {
+      [S, C].forEach(p => E.unknowns(p, pl.cid).forEach(u => { if (u.t === 'ubo' || u.t === 'enduse' || u.t === 'esg') { E.sga(E.invCost(p, u.t)); E.doInv(p, u.t, E.S(pr.staffId)); } }));
+      if (E.sevFlag(S) || E.sevFlag(C)) pr.dead = true;
+    }
+    else if (['C_NOINV', 'C_LIMIT', 'RATING', 'CTRY', 'POLICY'].includes(c)) {
+      if (c === 'POLICY' && pl.payS === 'advance') pl.payS = 'lc';
       if (C.country !== 'JP') pl.payC = 'lc';
       else if (C.rel >= 50) pl.payC = 'advance';
       else {
@@ -451,6 +535,7 @@
     if (t.kind === 'leave') return '休暇';
     if (t.kind === 'colvisit') return '回収交渉の訪問';
     if (t.kind === 'mis') return '誤送金の回収交渉';
+    if (t.kind === 'remed') { const p = E.P(t.pid); return (p ? p.name : '') + 'の是正'; }
     if (t.kind === 'fs') { const o = E.G.opps.find(x => x.id === t.opp); return (o ? o.name : '投資案件') + (t.deep ? 'の詳細デューデリ' : 'の事業性調査'); }
     return '業務';
   };
@@ -470,6 +555,7 @@
         E.grow(s, 'sales', 0.4);
       }
     } else if (t.kind === 'fs') E.finishFS(t);
+    else if (t.kind === 'remed') E.finishRemed(t);
   };
   E.tickStaff = function () {
     const G = E.G; let sal = 0;
@@ -522,7 +608,13 @@
       }
       if (h.health < 25 && !h.fraud && E.rnd() < (25 - h.health) / 25 * 0.04) E.partnerFail(p, 'bankrupt');
     });
-    if (q) D.COUNTRIES.forEach(k => { if (k.risk >= 3 && !((G.cev[k.id] || 0) > G.week) && E.rnd() < (k.risk - 2) * 0.035) E.crisis(k); });
+    if (q) {
+      const act = {};
+      G.partners.forEach(p => { if (p.status === 'active') act[p.country] = 1; });
+      G.invs.forEach(v => { if (v.phase !== 'sold') act[v.country] = 1; });
+      const cs = Object.keys(act).map(id => D.CTRY[id]).filter(k => k.risk >= 3 && !((G.cev[k.id] || 0) > G.week) && E.rnd() < (k.risk - 2) * 0.03);
+      if (cs.length) E.crisis(E.pick(cs));
+    }
     if (E.rnd() < 0.012) {
       const cs = G.partners.filter(p => p.status === 'active' && p.h.integ < 45 && p.rel > 25);
       if (cs.length) { const p = E.pick(cs); E.ev('CIRC', { pid: p.id, x: Math.round(D.SCALE[p.scale].m * 6000 * E.rf(0.8, 1.6) / 100) * 100 }); }
@@ -537,6 +629,12 @@
     const iv = G.invs.filter(v => v.country === k.id && v.phase !== 'sold').length;
     E.ev('CTRY', { k: k.id, t, n, iv });
   };
+  // 裏のありそうな話が持ち込まれる
+  E.genShady = function () {
+    const G = E.G, keys = Object.keys(D.SHADY).filter(k => k !== 'divert' || G.rank >= 2);
+    const k = E.pick(keys), t = D.SHADY[k];
+    E.ev('SHADY', { k, x: Math.round(E.rank().dealAuth * E.rf(0.15, 0.4) / 100) * 100, bad: E.rnd() < t.pBad, known: null });
+  };
   E.tickBombs = function () {
     const G = E.G;
     G.bombs = G.bombs.filter(b => {
@@ -550,6 +648,28 @@
           if (E.pOK(p)) p.status = 'blocked'; p.limit = 0;
           E.ev('COMPHIT', { pid: p.id, checked, fine, kind: p.h.sanc ? 'sanc' : 'anti' });
         }
+      } else if (b.k === 'DIVERT' || b.k === 'AML' || b.k === 'NGO' || b.k === 'ILLEGAL') {
+        if (p) {
+          const d = E.DL(b.did), key = b.k === 'DIVERT' ? 'enduse' : b.k === 'AML' ? 'ubo' : 'esg';
+          const checked = !!(p.inv[key] && !p.inv[key].bad) && !(b.k === 'AML' && d && d.tags.tp);
+          const heavy = { DIVERT: [35, 15, 0.2], AML: [30, 12, 0.15], NGO: [15, 14, 0], ILLEGAL: [20, 8, 0.1] }[b.k];
+          const light = { DIVERT: [8, 3], AML: [6, 2], NGO: [0, 3], ILLEGAL: [5, 1] }[b.k];
+          const fine = checked ? 0 : Math.round(b.x * heavy[2]);
+          G.comp = Math.min(100, G.comp + (checked ? light[0] : heavy[0])); E.repUp(-(checked ? light[1] : heavy[1]));
+          if (fine) { G.cash -= fine; G.fy.other -= fine; }
+          if (b.k === 'DIVERT' || b.k === 'AML') { if (E.pOK(p)) p.status = 'blocked'; p.limit = 0; }
+          if (b.k === 'NGO' && !checked) { const cu = E.P(b.cu); if (cu) cu.rel = Math.max(0, cu.rel - 15); }
+          p.exposed = b.k;
+          E.ev('BOMB', { t: b.k, pid: p.id, checked, fine });
+        }
+      } else if (b.k === 'SHADYR') {
+        E.ev('SHADY', { k: b.tk, x: b.x, bad: b.bad, known: E.rnd() < 0.85 ? (b.bad ? 'bad' : 'clean') : 'unclear' });
+      } else if (b.k === 'SHADYB') {
+        const t = D.SHADY[b.tk], loss = Math.round(b.x * t.loss);
+        G.cash -= loss; G.fy.other -= loss; G.comp = Math.min(100, G.comp + t.comp); E.repUp(-t.rep);
+        E.ev('BOMB', { t: 'SHADYB', tk: b.tk, loss });
+      } else if (b.k === 'SHADYN') {
+        E.addNews('「' + D.SHADY[b.tk].t + '」に乗った同業他社が、当局の調査を受けている', 'bad');
       } else if (b.k === 'CIRC') {
         const loss = b.x * E.rf(0.3, 0.6); G.cash -= loss; G.fy.other -= loss;
         G.comp = Math.min(100, G.comp + 30); G.rep = Math.max(0, G.rep - 15);
@@ -598,7 +718,7 @@
       if (o.h.f < 0.7) notes.push('現地パートナーの事業計画は楽観的すぎる。');
     } else notes.push('概算の段階。数字の幅はまだ大きい。精度を上げるには詳細デューデリが必要。');
     if (tm.link) notes.push('収益は' + D.COMM[tm.link].n + 'の市況に大きく左右される。');
-    if (k.risk >= 3) notes.push(k.n + 'のカントリーリスク(' + D.RISK[k.risk] + ')に注意。');
+    if (k.risk >= 3) notes.push(k.n + 'のカントリーリスク(OECD' + E.catLabel(k) + ')に注意。');
     const r = { irr, notes, w: G.week, by: s ? s.name : '' };
     if (t.deep) o.dd = r; else o.fs = r;
     o.until = Math.max(o.until, G.week + 10);
@@ -698,6 +818,7 @@
     E.tickStaff();
     E.tickInvest();
     E.tickBombs();
+    if (G.week > 8 && !G.pending.some(e => e.type === 'SHADY') && !G.bombs.some(b => b.k === 'SHADYR') && E.rnd() < 0.03) E.genShady();
     if (dt.wi % 12 === 0 && dt.wi !== 0) E.wl('第' + (dt.wi / 12) + '四半期が終了。今期の純利益は ' + E.yen(E.fyNet(G.fy), true) + '(目標 ' + E.yen(G.target) + ')', 'info', { tab: 'org', sub: 'pl' });
     E.save();
     return { ok: true };
@@ -744,7 +865,7 @@
     try {
       if (typeof localStorage === 'undefined') return false;
       const s = localStorage.getItem(E.KEY); if (!s) return false;
-      const g = JSON.parse(s); if (!g || g.v !== 1) return false;
+      const g = JSON.parse(s); if (!g || g.v !== 2) return false;
       E.G = g; return true;
     } catch (e) { return false; }
   };
@@ -755,7 +876,7 @@
   E.newGame = function (o) {
     o = o || {};
     const G = E.G = {
-      v: 1, rng: (o.seed != null ? o.seed : Math.floor(Math.random() * 2147483647)) | 0,
+      v: 2, rng: (o.seed != null ? o.seed : Math.floor(Math.random() * 2147483647)) | 0,
       company: o.company || '蒼穹商事', player: o.player || '主人公',
       week: 0, rank: 1, cash: 30000, line: D.RANKS[1].line, shortWeeks: 0,
       rep: 40, comp: 0, cum: 0, nid: 1,
@@ -763,7 +884,7 @@
       partners: [], staff: [], tasks: [], deals: [], props: [], inq: [], pending: [], news: [], wlog: [],
       fy: E.newFY(), fyHist: [], target: D.RANKS[1].target, evalHist: [],
       know: { food: 0, life: 0, chem: 0, metal: 0, mach: 0, energy: 0 }, clause: 0,
-      pol: { dbl: false, mon: false, legal: false, ethics: false, deleg: false },
+      pol: { dbl: false, mon: false, legal: false, ethics: false, docs: true, deleg: false },
       cev: {}, invs: [], opps: [], cands: [], bombs: [], ms: {}, msDone: false,
       stats: { deals: 0, wins: 0, rejects: 0, reviews: 0, reviewsOK: 0, badDebt: 0 },
       cd: { bank: 0, recruit: 0 }, over: null, won: false
@@ -773,13 +894,13 @@
     G.staff.push(E.genStaff({ base: 52, spread: 8, age: E.ri(31, 37) }));
     G.staff.push(E.genStaff({ base: 32, spread: 6, age: E.ri(23, 26), pot: 5 }));
     // 前任者からの引継ぎ先: 輸入2組と輸出1組
-    const imports = [['coffee', ['BV', 'SR']], ['shrimp', ['SR', 'MH']], ['cotton', ['ID', 'CR']], ['wheat', ['CR', 'SC']], ['rubber', ['MH', 'SR']], ['soy', ['CR', 'BV']]];
+    const imports = [['coffee', ['BR', 'VN', 'CO']], ['shrimp', ['VN', 'TH', 'IN']], ['cotton', ['IN', 'US']], ['wheat', ['US', 'AU', 'CA']], ['rubber', ['TH', 'ID', 'MY']], ['soy', ['US', 'BR']]];
     const pickN = (arr, n) => { const a = arr.slice(), out = []; while (out.length < n && a.length) out.push(a.splice(Math.floor(E.rnd() * a.length), 1)[0]); return out; };
     const sets = pickN(imports, 2).map(x => ({ cid: x[0], sc: E.pick(x[1]), cc: 'JP' }));
-    sets.push({ cid: 'resin', sc: 'JP', cc: E.pick(['SR', 'SC', 'BV']) });
+    sets.push({ cid: 'resin', sc: 'JP', cc: E.pick(['VN', 'ID', 'PH']) });
     const handover = (p, weak) => {
       if (!p) return;
-      p.src = '前任者からの引継ぎ'; p.isNew = false; p.status = 'active';
+      p.src = '前任者からの引継ぎ'; p.isNew = false; p.status = 'active'; p.pol = 'ok';
       E.doInv(p, 'agency', null); E.doInv(p, 'comp', null);
       p.inv.agency.w = -22; p.inv.comp.w = -22; p.unread = false;
       p.rating = 'B'; p.limit = Math.max(2000, Math.min(5000, Math.round(E.reasonableLimit(p) / 500) * 500)); p.limW = -22;

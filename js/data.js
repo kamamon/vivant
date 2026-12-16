@@ -47,61 +47,6 @@
   ];
   D.COMM = {};
   D.COMMS.forEach(c => { D.COMM[c.id] = c; });
-  const ALL = D.COMMS.map(c => c.id);
-
-  // risk: カントリーリスク 1(A)〜5(E)  corr: 汚職度  x,y: 架空地図上の位置
-  D.COUNTRIES = [
-    { id: 'JP', n: '日本', s: '日', region: '本国', risk: 1, corr: 0.05, x: 85, y: 22,
-      sells: ['steel', 'cmach', 'autop', 'semi', 'medic', 'resin', 'pharma'], buys: ALL,
-      note: '本国。国内取引は円建てで為替リスクがない。' },
-    { id: 'ZK', n: '瑞華共和国', s: '瑞', region: '東アジア', risk: 2, corr: 0.3, x: 72, y: 26,
-      sells: ['apparel', 'semi', 'steel', 'solar', 'resin', 'rare', 'autop', 'fert'],
-      buys: ['iron', 'copper', 'coal', 'crude', 'lng', 'soy', 'cotton', 'lumber', 'beef', 'alum', 'rubber', 'wheat'],
-      note: '世界の工場。資源の大口需要家だが、政策変更が突然くる。' },
-    { id: 'SR', n: 'スラヤ共和国', s: 'ス', region: '東南アジア', risk: 3, corr: 0.5, x: 72, y: 40,
-      sells: ['shrimp', 'rubber', 'coffee', 'apparel', 'lumber', 'coal', 'sugar'],
-      buys: ['steel', 'cmach', 'resin', 'fert', 'wheat', 'autop', 'medic', 'solar'],
-      note: '成長著しい島しょ国。港湾の混雑と通関の不透明さが課題。' },
-    { id: 'MH', n: 'マハラ王国', s: 'マ', region: '東南アジア', risk: 2, corr: 0.3, x: 66, y: 36,
-      sells: ['autop', 'rubber', 'sugar', 'shrimp', 'resin', 'semi'],
-      buys: ['steel', 'cmach', 'alum', 'copper', 'wheat', 'soy', 'lng', 'medic'],
-      note: '製造業の集積地。日系企業の進出が多く商習慣も近い。' },
-    { id: 'ID', n: 'インドラ連邦', s: 'イ', region: '南アジア', risk: 3, corr: 0.45, x: 58, y: 32,
-      sells: ['cotton', 'pharma', 'iron', 'sugar', 'apparel', 'steel'],
-      buys: ['coal', 'fert', 'cmach', 'crude', 'lng', 'copper', 'medic', 'solar', 'lpg'],
-      note: '巨大な人口を抱える連邦国家。州ごとに制度が違い手続きに時間がかかる。' },
-    { id: 'ZM', n: 'ザミール首長国', s: 'ザ', region: '中東', risk: 2, corr: 0.25, x: 48, y: 30,
-      sells: ['crude', 'lng', 'lpg', 'fert', 'alum', 'resin'],
-      buys: ['cmach', 'wheat', 'beef', 'medic', 'autop', 'steel', 'sugar', 'apparel'],
-      note: '湾岸の産油国。支払いは確実だが、人脈がなければ門前払い。' },
-    { id: 'TG', n: 'トルガ共和国', s: 'ト', region: '中央アジア', risk: 4, corr: 0.75, x: 56, y: 20, inland: true,
-      sells: ['crude', 'copper', 'rare', 'cotton', 'wheat', 'coal'],
-      buys: ['cmach', 'medic', 'autop', 'steel', 'solar', 'pharma', 'apparel'],
-      note: '草原と砂漠の内陸資源国。利幅は大きいが政情と送金に不安がある。' },
-    { id: 'NH', n: 'ノルトハイム連邦', s: 'ノ', region: '欧州', risk: 1, corr: 0.05, x: 36, y: 14,
-      sells: ['cmach', 'medic', 'pharma', 'resin', 'autop', 'semi'],
-      buys: ['coffee', 'shrimp', 'lng', 'copper', 'rare', 'apparel', 'soy', 'rubber', 'alum', 'solar'],
-      note: '高品質の工業国。契約と規格に厳格で、書類の不備は許されない。' },
-    { id: 'KR', n: 'カルンバ共和国', s: 'カ', region: 'アフリカ', risk: 4, corr: 0.7, x: 38, y: 42,
-      sells: ['copper', 'coffee', 'rare', 'lumber', 'crude', 'cotton'],
-      buys: ['cmach', 'medic', 'wheat', 'solar', 'fert', 'steel', 'apparel', 'pharma', 'sugar'],
-      note: '鉱物資源の宝庫。インフラが弱く、港までの陸送が最大の難所。' },
-    { id: 'CR', n: 'コロナド合衆国', s: 'コ', region: '北米', risk: 1, corr: 0.05, x: 14, y: 20,
-      sells: ['wheat', 'soy', 'beef', 'lng', 'semi', 'cotton', 'lumber', 'coal', 'crude', 'medic'],
-      buys: ['cmach', 'steel', 'autop', 'apparel', 'coffee', 'shrimp', 'solar', 'alum', 'rubber'],
-      note: '世界最大の穀倉と消費市場。訴訟リスクに注意。' },
-    { id: 'BV', n: 'ベルデ共和国', s: 'ベ', region: '南米', risk: 3, corr: 0.5, x: 22, y: 46,
-      sells: ['soy', 'coffee', 'iron', 'copper', 'sugar', 'beef', 'lumber'],
-      buys: ['cmach', 'fert', 'resin', 'autop', 'medic', 'steel', 'semi', 'pharma'],
-      note: '農業と鉱業の大国。通貨が不安定で、インフレが企業体力を削る。' },
-    { id: 'SC', n: '南十字連邦', s: '南', region: 'オセアニア', risk: 1, corr: 0.05, x: 82, y: 50,
-      sells: ['iron', 'coal', 'lng', 'beef', 'wheat', 'alum', 'copper'],
-      buys: ['cmach', 'autop', 'apparel', 'resin', 'semi', 'fert', 'solar'],
-      note: '資源と農畜産の安定供給国。日本に近く、信頼できる長期の相手が多い。' }
-  ];
-  D.CTRY = {};
-  D.COUNTRIES.forEach(k => { D.CTRY[k.id] = k; });
-  D.RISK = ['', 'A', 'B', 'C', 'D', 'E'];
 
   D.SCALE = [null,
     { n: '小規模', m: 1,   sales: [5, 20] },
@@ -157,15 +102,19 @@
   ];
 
   D.INV = {
-    agency:   { n: '信用調査会社レポート',     w: 1, cost: [15, 40], staff: false, d: '第三者による評点と支払振り。まず最初に取る基本資料。' },
-    fs:       { n: '決算書の入手・分析',       w: 1, cost: [0, 0],   staff: true,  d: '3期分の決算書を担当者が分析。与信限度額の根拠になる。' },
-    registry: { n: '登記簿・役員照会',         w: 0, cost: [2, 6],   staff: false, d: '設立年、資本金、役員の変更、不動産の担保状況。即日。' },
-    bank:     { n: '銀行照会',                 w: 1, cost: [0, 0],   staff: false, d: '取引銀行の支援姿勢を確認する。' },
-    rumor:    { n: '側面調査(同業者ヒアリング)', w: 2, cost: [10, 25], staff: true,  d: '業界内の評判や支払いの噂を集める。' },
-    visit:    { n: '現地訪問・実査',           w: 1, cost: [30, 0],  staff: true,  d: '工場や倉庫を自分の目で見る。粉飾や架空会社を見抜く最強の手段。' },
-    comp:     { n: 'コンプライアンスチェック', w: 0, cost: [5, 5],   staff: false, d: '制裁リスト・反社会的勢力との照合。即日。' }
+    agency:   { n: '信用調査会社レポート',     w: 1, cost: [15, 40],  staff: false, d: '第三者による評点と支払振り。まず最初に取る基本資料。' },
+    fs:       { n: '決算書の入手・分析',       w: 1, cost: [0, 0],    staff: true,  d: '3期分の決算書を担当者が分析。与信限度額の根拠になる。' },
+    registry: { n: '登記簿・役員照会',         w: 0, cost: [2, 6],    staff: false, d: '設立年、資本金、役員の変更、不動産の担保状況。即日。' },
+    bank:     { n: '銀行照会',                 w: 1, cost: [0, 0],    staff: false, d: '取引銀行の支援姿勢を確認する。' },
+    rumor:    { n: '側面調査(同業者ヒアリング)', w: 2, cost: [10, 25],  staff: true,  d: '業界内の評判や支払いの噂を集める。' },
+    visit:    { n: '現地訪問・実査',           w: 1, cost: [30, 0],   staff: true,  d: '工場や倉庫を自分の目で見る。粉飾や架空会社を見抜く最強の手段。' },
+    comp:     { n: 'コンプライアンスチェック', w: 0, cost: [5, 5],    staff: false, d: '制裁リスト・反社会的勢力との照合。即日。' },
+    ubo:      { n: '実質的支配者の確認',       w: 2, cost: [20, 60],  staff: false, d: '株主をたどり、最後に誰が会社を支配しているかを調べる。制裁逃れや資金洗浄の入れ物を見抜く。' },
+    enduse:   { n: '最終需要者・用途の確認',   w: 1, cost: [10, 30],  staff: true,  role: 'C', d: '売った品がどこで何に使われるかを確かめ、誓約書を取る。迂回輸出を防ぐ。' },
+    esg:      { n: '人権・環境の監査',         w: 2, cost: [40, 120], staff: false, role: 'S', d: '第三者機関が工場と調達元を監査する。強制労働、違法伐採、違法漁業、紛争鉱物を見抜く。' }
   };
-  D.INV_ORDER = ['agency', 'fs', 'registry', 'bank', 'rumor', 'visit', 'comp'];
+  D.INV_ORDER = ['agency', 'fs', 'registry', 'bank', 'rumor', 'visit', 'comp', 'ubo', 'enduse', 'esg'];
+  D.INV_CREDIT = ['agency', 'fs', 'registry', 'bank', 'rumor', 'visit']; // 信用(支払い能力)を見る調査
 
   D.ISSUES = {
     C_NOINV: { s: 3, t: '販売先の信用調査をしないまま掛け売りにしている', k: '販売先の信用調査なし' },
@@ -182,9 +131,12 @@
     CALC:    { s: 2, t: '収支計算に誤りがある(運賃の計上漏れ)', k: '運賃の計上漏れ' },
     C_OLD:   { s: 1, t: '販売先の信用情報が1年以上更新されていない', k: '信用情報が古い' },
     CONC:    { s: 1, t: '1案件に資金が集中しすぎている', k: '資金の集中' },
-    TIGHT:   { s: 1, t: '短納期なのに仕入先を実査していない', k: '短納期・実査なし' }
+    TIGHT:   { s: 1, t: '短納期なのに仕入先を実査していない', k: '短納期・実査なし' },
+    KYC:     { s: 2, t: '相手の素性の確認(支配者・用途・人権)が済んでいない', k: '素性の確認もれ' },
+    POLICY:  { s: 2, t: '「条件付き」とした相手に信用を供与している', k: '条件付き先への信用供与' },
+    NEWP:    { s: 1, t: '初めての相手。取引してよいかの判断がまだ', k: '初取引の判断がまだ' }
   };
-  D.ISSUE_ORDER = ['C_NOINV', 'C_LIMIT', 'S_ADV', 'REDFLAG', 'CTRY', 'COMP', 'FX', 'MARGIN', 'LOSS', 'FUND', 'RATING', 'CALC', 'C_OLD', 'CONC', 'TIGHT'];
+  D.ISSUE_ORDER = ['C_NOINV', 'C_LIMIT', 'S_ADV', 'REDFLAG', 'CTRY', 'COMP', 'KYC', 'FX', 'MARGIN', 'LOSS', 'FUND', 'RATING', 'POLICY', 'CALC', 'C_OLD', 'CONC', 'TIGHT', 'NEWP'];
 
   D.STATS = ['sales', 'credit', 'ops', 'lang', 'pm'];
   D.STAT_N = { sales: '営業', credit: '審査', ops: '実務', lang: '語学', pm: '監督' };
@@ -226,19 +178,6 @@
     semi: ['エレクトロニクス', 'テクノロジーズ'], solar: ['ソーラー', 'エレクトロニクス'], medic: ['メディテック', 'ヘルスケア'],
     crude: ['ペトロリアム', 'オイル'], lng: ['ガス', 'エナジー'], coal: ['コール', 'エナジー'], lpg: ['ガス', 'ペトロリアム']
   };
-  D.F_PRE = {
-    ZK: ['瑞華', '龍江', '華明', '天河', '東嶺', '金陽', '白蓮', '海州', '長楽', '錦城'],
-    SR: ['スラヤ', 'メコラ', 'タナバン', 'サリム', 'インダラ', 'プトラ', 'ラワン', 'チャンドラ', 'バトゥ'],
-    MH: ['マハラ', 'ラチャ', 'スワン', 'チャオ', 'バンナ', 'タラート', 'ピムック', 'ナコン'],
-    ID: ['インドラ', 'ラージャ', 'ヴィクラム', 'スーリヤ', 'アショカ', 'デーヴァ', 'カルナ', 'マユール'],
-    ZM: ['ザミール', 'アル・ナハル', 'サイード', 'ハリージュ', 'ラシード', 'ジャバル', 'ヌール', 'ファリス'],
-    TG: ['トルガ', 'アルタン', 'テムル', 'ステップ', 'バイカ', 'オルダ', 'カラタウ', 'ノマド'],
-    NH: ['ノルトハイム', 'ヴァイス', 'クローネ', 'ベルクマン', 'ヘルツ', 'シュタール', 'アドラー', 'リンデン', 'フォルクナー'],
-    KR: ['カルンバ', 'ザンベ', 'ウフル', 'キボコ', 'サバナ', 'ンゴマ', 'タンガ', 'バオバブ'],
-    CR: ['コロナド', 'リバティ', 'イーグル', 'サミット', 'フロンティア', 'レッドウッド', 'プレーリー', 'ノーススター', 'ハートランド'],
-    BV: ['ベルデ', 'セラード', 'パンパ', 'ソル', 'エスメラルダ', 'コンドル', 'テラ・ロッサ', 'ミナス'],
-    SC: ['サザンクロス', 'アウトバック', 'コーラル', 'ユーカリ', 'レッドロック', 'ピルガ', 'タスマン', 'ワラビー']
-  };
   D.F_SUF = {
     food: ['アグロ', 'フーズ', 'グレイン', 'シーフード', 'ファームズ'],
     life: ['テキスタイル', 'ティンバー', 'ラバー', 'ガーメント', 'ファイバー'],
@@ -256,9 +195,9 @@
   D.MKT_NEWS = [
     { cat: 'food', up: 1,  t: '主要産地で天候不順。{c}に供給懸念が広がる' },
     { cat: 'food', up: -1, t: '記録的な豊作見通し。{c}の相場が軟化' },
-    { cat: 'energy', up: 1,  t: 'ザミール湾で緊張が高まる。{c}が急騰' },
+    { cat: 'energy', up: 1,  t: '産出地域の緊張が高まり、{c}が急騰' },
     { cat: 'energy', up: -1, t: '産出国が増産で合意。{c}が下落' },
-    { cat: 'metal', up: 1,  t: '瑞華の景気刺激策を好感。{c}に買いが集まる' },
+    { cat: 'metal', up: 1,  t: '大口需要国の景気刺激策を好感。{c}に買いが集まる' },
     { cat: 'metal', up: -1, t: '世界的な製造業の減速懸念。{c}が売られる' },
     { cat: 'chem', up: 1,  t: '大型プラントの事故で供給が逼迫。{c}が上昇' },
     { cat: 'chem', up: -1, t: '新設プラントの稼働で供給過剰感。{c}が下落' },
@@ -268,22 +207,22 @@
     { cat: 'life', up: -1, t: '需要の冷え込みで{c}がだぶつく' }
   ];
   D.CRISIS = [
-    '{k}で政変。港湾と銀行送金が一時停止',
-    '{k}で通貨危機。現地企業の資金繰り悪化が懸念される',
+    '{k}で外貨不足が深刻化。送金規制が敷かれ、港湾も混乱',
+    '{k}で通貨が急落。現地企業の資金繰り悪化が懸念される',
     '{k}で大規模な港湾ストライキ。貨物が滞留'
   ];
 
   // 事業投資のひな形  cost: 万円  build: 建設週数  y: 標準の年間利回り  link: 収益が連動する商材
   D.INVT = [
-    { id: 'shrimpfarm', n: 'エビ養殖場への出資',       cat: 'food',   link: 'shrimp', ctry: ['SR', 'MH'],       cost: 8000,    build: 12, y: 0.16, rank: 1 },
-    { id: 'coffeemill', n: 'コーヒー農園・精製工場',   cat: 'food',   link: 'coffee', ctry: ['BV', 'KR', 'SR'], cost: 15000,   build: 16, y: 0.16, rank: 1 },
-    { id: 'warehouse',  n: '物流倉庫の共同運営',       cat: 'life',   link: null,     ctry: ['JP', 'MH', 'ZK'], cost: 30000,   build: 20, y: 0.10, rank: 1 },
-    { id: 'foodplant',  n: '食品加工工場の合弁',       cat: 'food',   link: null,     ctry: ['ZK', 'MH', 'ID'], cost: 50000,   build: 24, y: 0.13, rank: 2 },
-    { id: 'compound',   n: '樹脂コンパウンド工場',     cat: 'chem',   link: 'resin',  ctry: ['MH', 'ZK', 'ID'], cost: 80000,   build: 24, y: 0.14, rank: 2 },
-    { id: 'solarfarm',  n: '太陽光発電所',             cat: 'mach',   link: null,     ctry: ['ID', 'ZM', 'KR', 'SC'], cost: 120000, build: 28, y: 0.11, rank: 2 },
-    { id: 'coppermine', n: '銅鉱山の権益取得',         cat: 'metal',  link: 'copper', ctry: ['TG', 'KR', 'BV'], cost: 600000,  build: 40, y: 0.19, rank: 3 },
-    { id: 'ironmine',   n: '鉄鉱石鉱山の権益取得',     cat: 'metal',  link: 'iron',   ctry: ['SC', 'BV'],       cost: 900000,  build: 40, y: 0.16, rank: 3 },
-    { id: 'lngbase',    n: 'LNG液化基地の権益取得',    cat: 'energy', link: 'lng',    ctry: ['ZM', 'SC', 'CR'], cost: 2500000, build: 48, y: 0.17, rank: 4 }
+    { id: 'shrimpfarm', n: 'エビ養殖場への出資',       cat: 'food',   link: 'shrimp', ctry: ['VN', 'TH', 'ID', 'EC', 'IN'], cost: 8000,    build: 12, y: 0.16, rank: 1 },
+    { id: 'coffeemill', n: 'コーヒー農園・精製工場',   cat: 'food',   link: 'coffee', ctry: ['BR', 'VN', 'CO', 'ET', 'ID'], cost: 15000,   build: 16, y: 0.16, rank: 1 },
+    { id: 'warehouse',  n: '物流倉庫の共同運営',       cat: 'life',   link: null,     ctry: ['JP', 'TH', 'VN', 'SG', 'MY'], cost: 30000,   build: 20, y: 0.10, rank: 1 },
+    { id: 'foodplant',  n: '食品加工工場の合弁',       cat: 'food',   link: null,     ctry: ['CN', 'TH', 'VN', 'IN', 'ID'], cost: 50000,   build: 24, y: 0.13, rank: 2 },
+    { id: 'compound',   n: '樹脂コンパウンド工場',     cat: 'chem',   link: 'resin',  ctry: ['TH', 'MY', 'IN', 'MX', 'VN'], cost: 80000,   build: 24, y: 0.14, rank: 2 },
+    { id: 'solarfarm',  n: '太陽光発電所',             cat: 'mach',   link: null,     ctry: ['IN', 'AE', 'SA', 'AU', 'CL', 'MA'], cost: 120000, build: 28, y: 0.11, rank: 2 },
+    { id: 'coppermine', n: '銅鉱山の権益取得',         cat: 'metal',  link: 'copper', ctry: ['CL', 'PE', 'ZM', 'CD', 'MN', 'KZ'], cost: 600000,  build: 40, y: 0.19, rank: 3 },
+    { id: 'ironmine',   n: '鉄鉱石鉱山の権益取得',     cat: 'metal',  link: 'iron',   ctry: ['AU', 'BR', 'CA', 'ZA'], cost: 900000,  build: 40, y: 0.16, rank: 3 },
+    { id: 'lngbase',    n: 'LNG液化基地の権益取得',    cat: 'energy', link: 'lng',    ctry: ['QA', 'AU', 'US', 'MZ', 'CA', 'PG'], cost: 2500000, build: 48, y: 0.17, rank: 4 }
   ];
   D.INVTM = {};
   D.INVT.forEach(t => { D.INVTM[t.id] = t; });
@@ -293,7 +232,36 @@
     mon:    { n: '与信モニタリング契約',   c: 10, d: '調査会社から取引先の異変を速報で受け取る。倒産の前兆を見逃しにくくなる。' },
     legal:  { n: '契約書リーガルチェック', c: 8,  d: '法務が全契約を確認する。クレーム時に仕入先から取り戻せる額が増える。' },
     ethics: { n: 'コンプライアンス研修',   c: 4,  d: '全員に定期研修を行う。コンプラリスクの下がり方が速くなる。' },
+    docs:   { n: '船積書類を自分で点検',   c: 0,  d: 'L/C決済の案件で、銀行に出す書類とL/Cの条件の食い違いを自分の目で探す。やめると担当者まかせになり、実務の力しだいで見落としが出る。' },
     deleg:  { n: '定型案件の権限委譲',     c: 0,  d: '審査・監督が50以上の部下に限り、問題のない起案の承認、発注、好成績案件のレビューを任せる。事案への対応と、問題のある起案はあなたに上がってくる。' }
+  };
+
+  // 裏のありそうな持ち込み話。pBad: 本当に黒である確率  gain: 受けたときの利益(金額比)  loss: 黒だったときの損失(金額比)
+  D.SHADY = {
+    metal:  { t: '出どころの分からない格安の地金', pBad: 0.7, gain: 0.12, loss: 0.5, comp: 20, rep: 8,
+      b: '初めて聞く仲介業者が、銅地金を相場の3割安で売ると言ってきた。産地証明と精錬所の書類は「あとで送る」の一点張りだ。',
+      bad: '地金は盗品と紛争地域の鉱石が混ざったものだった。税関で差し押さえられ、代金は戻らない。',
+      clean: '閉山する鉱山が在庫を急いで現金化していただけだった。書類もあとからそろった。' },
+    divert: { t: '最終需要者を明かさない大口の買い', pBad: 0.75, gain: 0.10, loss: 0.4, comp: 35, rep: 15,
+      b: '第三国の商社が、電子部品を相場の2割高で大量に買いたいという。最終需要者をたずねると「それは聞かないでほしい」。',
+      bad: '部品は第三国を素通りして、輸出が禁じられた先の軍需工場に流れていた。迂回輸出への関与として当局の調査が入った。',
+      clean: '買い手は大手メーカーの調達代行で、守秘義務から名前を出せないだけだった。' },
+    agent:  { t: '有力者の親族が営む代理店', pBad: 0.8, gain: 0.15, loss: 0.3, comp: 40, rep: 15,
+      b: '海外の公共入札を取るには、ある代理店に落札額の1割を「コンサルタント料」として払えばよいと耳打ちされた。経営者は発注官庁の幹部の親族だという。',
+      bad: 'コンサルタント料は発注官庁の幹部への賄賂に回っていた。外国公務員への贈賄として捜査の対象になった。',
+      clean: '代理店は入札書類の作成と現地調整を実際に請け負う、実績のある事務所だった。' },
+    cash:   { t: '第三国から送金してくる現金払いの客', pBad: 0.6, gain: 0.08, loss: 0.2, comp: 30, rep: 10,
+      b: '設立まもない会社が、相場より1割高く全額前払いで買いたいという。ただし送金元は、取引と関係のない第三国の法人になるとのこと。',
+      bad: '代金は犯罪収益だった。資金洗浄に使われたとして、当局から取引記録の提出を求められた。',
+      clean: '送金元はグループの資金管理会社だった。親会社の保証も確認できた。' },
+    fire:   { t: '資金繰りに窮した会社の投げ売り', pBad: 0.3, gain: 0.18, loss: 0.4, comp: 0, rep: 3,
+      b: '資金繰りに行き詰まったメーカーが、倉庫の在庫を4割引で今すぐ現金化したいという。安いが、話が急すぎる。',
+      bad: '在庫はすでに銀行の担保に入っていた。引き渡しを求められ、払った代金は戻らない。',
+      clean: '在庫に担保はついておらず、まっとうな処分売りだった。' },
+    lend:   { t: '同業者からの名義貸しの頼み', pBad: 0.65, gain: 0.03, loss: 0.6, comp: 10, rep: 6,
+      b: '付き合いのある同業者から、「うちの与信枠が足りない。伝票と支払いだけ御社を通させてほしい。口銭は3%出す」と頼まれた。商品は一度も自分の目で見ない。',
+      bad: '同業者の客先が支払い不能になった。名義を貸したこちらが、仕入先への支払いを丸ごとかぶることになった。',
+      clean: '客先は約束どおり支払い、口銭だけが残った。' }
   };
 
   D.MISSIONS = [

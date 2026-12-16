@@ -7,7 +7,7 @@
   const wk = v => (v > 0 ? '週 ' + yen(v) : '無料');
   const tg = (on, a, data, t, sub, off) => '<button class="card ' + (on ? 'on' : '') + '" data-a="' + a + '" ' + (data || '') + (off ? ' disabled' : '') + '><span class="t"><span>' + t + '</span><span class="xs ' + (on ? '' : 'dim') + '">' + (on ? '付ける' : '付けない') + '</span></span><span class="s">' + (off || sub) + '</span></button>';
   const issueList = iss => iss.length ? '<ul class="pl">' + iss.slice().sort((a, b) => b.s - a.s).map(i => '<li><b class="' + (i.s === 3 ? 'r' : i.s === 2 ? 'w' : 'dim') + '">' + sevN[i.s] + '</b> ' + D.ISSUES[i.c].t + '</li>').join('') + '</ul>' : '<div class="g sm">指摘なし。</div>';
-  const avail = (role, cid) => E.G.partners.filter(p => E.pOK(p) && p.role === role && p.items.some(i => i.cid === cid));
+  const avail = (role, cid) => E.G.partners.filter(p => E.pOK(p) && p.pol !== 'no' && p.role === role && p.items.some(i => i.cid === cid));
 
   /* ---------- 案件タブ ---------- */
   U.TABS.deals = function () {
@@ -61,6 +61,8 @@
     U.render();
   };
   U.chg.planStaff = v => { U.plan.pl.staffId = +v; U.render(); };
+  U.act.planCl = d => { const cl = U.plan.pl.cl; cl[d.k] = !cl[d.k]; U.render(); };
+  U.act.judgeNo = function (d) { const p = E.P(+d.pid); E.setPolicy(p.id, 'no'); E.save(); U.dialog = null; U.plan = null; U.sheets = []; U.tip(p.name + 'とは取引しないと決めた', 'info'); U.render(); };
   U.act.planFit = function () { // 数量を与信枠に合わせる
     const pl = U.plan.pl, C = E.P(pl.cuid), est = E.planCalc(pl), room = (C.limit || 0) - E.exposure(C);
     if (room <= 0) return U.tip('与信の空きがない。限度額を設定するか、L/C・前受け・貿易保険を使う', 'warn');
@@ -93,7 +95,7 @@
       const k = role === 'S' ? 'sid' : 'cuid', cur = st[k];
       const card = function (p, on) {
         const q = E.quote(p, c.id), busy = on ? null : E.itemBusy(p, c.id), rf = E.redFlags(p).length;
-        return '<button class="card ' + (on ? 'on' : '') + '" data-a="planSet" data-k="' + k + '" data-v="' + (on ? '' : p.id) + '"' + (busy || (on && st.fromProp) ? ' disabled' : '') + '><span class="t"><span>' + h(p.name) + '</span><span class="num">' + E.usd(q.price) + '</span></span><span class="s">' + U.ctry(p.country) + ' / 格付 ' + (p.rating || '未') + ' / 関係 ' + Math.round(p.rel) + ' / 相場比 ' + U.pctS(q.price / m - 1) + (q.sp ? ' / 引き合い中' : '') + (rf ? ' / <b class="w">懸念' + rf + '</b>' : '') + (E.invCount(p) === 0 ? ' / <b class="w">未調査</b>' : '') + (busy ? '<br>' + busy : '') + (on && !st.fromProp ? '<br>押すと選び直せる' : '') + '</span></button>';
+        return '<button class="card ' + (on ? 'on' : '') + '" data-a="planSet" data-k="' + k + '" data-v="' + (on ? '' : p.id) + '"' + (busy || (on && st.fromProp) ? ' disabled' : '') + '><span class="t"><span>' + h(p.name) + '</span><span class="num">' + E.usd(q.price) + '</span></span><span class="s">' + U.ctry(p.country) + ' / 格付 ' + (p.rating || '未') + ' / 関係 ' + Math.round(p.rel) + ' / 相場比 ' + U.pctS(q.price / m - 1) + (q.sp ? ' / 引き合い中' : '') + (rf ? ' / <b class="w">懸念' + rf + '</b>' : '') + (E.invCount(p) === 0 ? ' / <b class="w">未調査</b>' : '') + (E.tooGood(p, c.id) ? ' / <b class="w">異例の好条件</b>' : '') + (p.pol === 'cond' ? ' / 条件付き' : p.pol === 'new' ? ' / 初取引' : '') + (busy ? '<br>' + busy : '') + (on && !st.fromProp ? '<br>押すと選び直せる' : '') + '</span></button>';
       };
       if (cur) return card(E.P(cur), true);
       const a = avail(role, c.id);
@@ -129,6 +131,11 @@
       '<button class="card ' + (pl.inco === 'FOB' ? 'on' : '') + '" data-a="planSet" data-k="inco" data-v="FOB"><span class="t">FOB(本船渡し)</span><span class="s">船と海上保険は自分で手配。発注のとき選ぶ。</span></button>' +
       '<button class="card ' + (pl.inco === 'CIF' ? 'on' : '') + '" data-a="planSet" data-k="inco" data-v="CIF"><span class="t">CIF(運賃保険料込み)</span><span class="s">仕入先が手配。1割ほど割高で、輸送を管理できない。</span></button></div>';
     s += '<h3 class="sec">販売先に約束する納期</h3><div class="grid3">' + Object.keys(D.DEADLINE).map(k => '<button class="card ' + (pl.deadline === k ? 'on' : '') + '" data-a="planSet" data-k="deadline" data-v="' + k + '"><span class="t">' + D.DEADLINE[k].n + '</span><span class="s">' + D.DEADLINE[k].d + '</span></button>').join('') + '</div>';
+    const cl = pl.cl = pl.cl || { fm: false, arb: false, ret: false };
+    s += '<h3 class="sec">契約に入れる条項 <small>入れるほど売値を少し譲る</small></h3>' +
+      tg(cl.fm, 'planCl', 'data-k="fm"', '不可抗力条項', '売値 −0.3%。現地の混乱や港の混雑で遅れた週は、納期遅延に数えない。') +
+      tg(cl.arb, 'planCl', 'data-k="arb"', '仲裁条項(第三国での仲裁)', '売値 −0.2%。クレームでもめても一方的に代金を差し引かれにくく、減額の交渉も通りやすい。') +
+      tg(cl.ret && est.open, 'planCl', 'data-k="ret"', '所有権留保', '売値 −0.5%。代金をもらうまで品物はこちらのもの。相手が倒産しても、債権の35%分を引き揚げられる。', est.open ? null : '掛け売りのときだけ意味がある');
     s += '<h3 class="sec">リスクへの備え</h3>' +
       tg(pl.hedge, 'planSet', 'data-k="hedge"', '為替予約', '費用 ' + yen(est.fxExpo * 0.004) + '。為替が動いても円の手取りが変わらない。さらされている額 ' + yen(est.fxExpo), est.fxExpo > 1 ? null : '円建て同士の取引で、為替リスクがない') +
       tg(pl.tradeIns && !insOff, 'planSet', 'data-k="tradeIns"', '貿易保険(取引信用保険)', '保険料 ' + yen(E.planCalc(Object.assign({}, pl, { tradeIns: true })).tradeIns) + '。貸倒れの90%を補償。与信の使用も1割で済む。', insOff);
@@ -156,7 +163,21 @@
     };
   };
   U.act.planSubmit = function (d) {
-    const G = E.G, st = U.plan, pl = st.pl, est = E.planCalc(pl), iss = E.audit(pl);
+    const G = E.G, st = U.plan, pl = st.pl, S = E.P(pl.sid), C = E.P(pl.cuid);
+    // 初めての相手なら、まず取引してよいかを自分で決める(出せない計画のときは、先にその理由を見せる)
+    const news = [S, C].filter(x => x.pol === 'new');
+    const hard0 = E.audit(pl).some(i => ['C_LIMIT', 'S_ADV', 'FUND'].includes(i.c));
+    if (!hard0 && news.length && !(d && d.judged)) {
+      const blk = x => {
+        const k = D.CTRY[x.country], rf = E.redFlags(x), unk = E.unknowns(x, pl.cid);
+        return '<div class="note ' + (E.sevFlag(x) ? 'r' : rf.length || unk.length ? 'w' : '') + '"><b>' + h(x.name) + '</b> <span class="xs">' + (x.role === 'S' ? '仕入先' : '販売先') + ' / ' + k.n + (x.country === 'JP' ? '' : ' OECD' + E.catLabel(k)) + '</span><br>分かっている懸念: ' + (rf.length ? '<b>' + rf.join('、') + '</b>' : 'なし') + '<br>まだ確かめていないこと: ' + (unk.length ? '<b>' + unk.map(u => u.n).join('、') + '</b>' : 'なし') + (E.tooGood(x, pl.cid) ? '<br><b>相場とかけ離れて有利な条件を出してきている。</b>' : '') +
+          '<div class="mt8"><button class="b sm red" data-a="judgeNo" data-pid="' + x.id + '">この相手とは取引しない</button></div></div>';
+      };
+      return U.say({ kind: 'warn', title: '初めての相手と取引するか', body: news.map(blk).join('') + '<p class="sm dim">調べが足りないと思うなら、戻って取引先の画面で調査を足す。支払いも品物も問題ないのに、関わること自体が危ない相手もいる。</p>',
+        btns: [{ l: '戻って調べる', a: 'dlgClose' }, { l: '取引する', a: 'planSubmit', cls: 'pri', d: 'data-judged="1"' }] });
+    }
+    if (!hard0) news.forEach(x => E.setPolicy(x.id, 'ok'));
+    const est = E.planCalc(pl), iss = E.audit(pl);
     const hardBlock = iss.some(i => ['C_LIMIT', 'S_ADV', 'FUND'].includes(i.c));
     if (!hardBlock && est.sell <= E.rank().dealAuth && iss.some(i => i.s >= 2) && !(d && d.force)) {
       return U.say({ kind: 'warn', title: '審査部の指摘が残っている', body: issueList(iss.filter(i => i.s >= 2)) + '<p class="sm">あなたの権限で通すことはできる。ただし、うまくいかなかったときの責任はあなたが負う。</p>', btns: [{ l: '見直す', a: 'dlgClose' }, { l: 'このまま決裁する', a: 'planSubmit', cls: 'pri', d: 'data-force="1"' }] });
@@ -186,14 +207,16 @@
     s += '<div class="mt12">' + U.stepper(d) + '</div><div class="ct-x b6 mt8">' + U.phaseText(d) + '</div>';
 
     if (d.phase === 'approved') {
-      const o = U.ord[id] = U.ord[id] || { spec: 'std', penalty: false, inspect: false, ship: 'std', cargoIns: true, sup: 1 };
+      const o = U.ord[id] = U.ord[id] || { spec: 'std', penalty: false, inspect: false, ship: 'std', cargoIns: true, sup: 1, lic: false, epa: false };
       const cif = d.pl.inco === 'CIF', oc = E.orderCost(d, cif ? Object.assign({}, o, { ship: 'std', cargoIns: true }) : o);
-      const net = d.est.net - (oc.freight - d.est.freight) - (oc.cargoIns - d.est.cargoIns) - oc.inspect - (oc.sup - d.est.sup) - oc.penalty;
+      const net = d.est.net - (oc.freight - d.est.freight) - (oc.cargoIns - d.est.cargoIns) - oc.inspect - (oc.sup - d.est.sup) - oc.penalty - oc.lic - oc.epa + oc.epaGain;
       const od = k => 'data-id="' + id + '" data-k="' + k + '"';
       s += '<h3 class="sec">発注する <small>' + h(S.name) + '宛の発注書</small></h3>' +
         '<div class="xs dim mb8">仕様書の精度</div><div class="grid3">' + Object.keys(D.SPEC).map(k => '<button class="card ' + (o.spec === k ? 'on' : '') + '" data-a="ordSet" ' + od('spec') + ' data-v="' + k + '"><span class="t">' + D.SPEC[k].n + '</span><span class="s">' + D.SPEC[k].d + '</span></button>').join('') + '</div>' +
         '<div class="mt8">' + tg(o.penalty, 'ordSet', od('penalty'), '遅延ペナルティ条項', '仕入値 +0.5%(' + yen(d.est.buy * 0.005) + ')。仕入先のせいで納期に遅れたら、違約金を仕入先に負わせる。') +
-        tg(o.inspect, 'ordSet', od('inspect'), '船積み前検査(第三者検品)', '費用 ' + yen(Math.max(10, d.est.buy * 0.004)) + '。不良を出荷前に9割がた見つける。この商材の品質要求は' + (c.qs >= 0.8 ? '厳しい' : c.qs >= 0.5 ? '普通' : 'ゆるい') + '。') + '</div>';
+        tg(o.inspect, 'ordSet', od('inspect'), '船積み前検査(第三者検品)', '費用 ' + yen(Math.max(10, d.est.buy * 0.004)) + '。不良を出荷前に9割がた見つける。この商材の品質要求は' + (c.qs >= 0.8 ? '厳しい' : c.qs >= 0.5 ? '普通' : 'ゆるい') + '。' + (c.cat === 'food' && !dom ? '食料は、輸入国の検疫で落ちる危険も減らせる。' : '')) +
+        (E.needLic(d) ? tg(o.lic, 'ordSet', od('lic'), '該非判定・輸出許可の確認', '費用 20万円、1週かかる。' + c.n + 'は軍事転用のおそれがある品目。確かめずに出すと、税関で止められることがある。') : '') +
+        (E.epaOK(d) ? tg(o.epa, 'ordSet', od('epa'), '特定原産地証明書(EPA)', '費用 5万円。相手国との協定で関税が下がる分、売値を1.2%(' + yen(d.est.sell * 0.012) + ')上乗せできる。') : '') + '</div>';
       if (cif) s += '<div class="note">CIF契約のため、船と海上保険は仕入先が手配する。</div>';
       else s += '<div class="xs dim mb8 mt8">船の手配</div><div class="grid3">' + Object.keys(D.SHIP).map(k => '<button class="card ' + (o.ship === k ? 'on' : '') + '" data-a="ordSet" ' + od('ship') + ' data-v="' + k + '"><span class="t">' + D.SHIP[k].n + '</span><span class="s">' + yen(d.est.freight * D.SHIP[k].f) + '。' + D.SHIP[k].d + '</span></button>').join('') + '</div>' +
         '<div class="mt8">' + tg(o.cargoIns, 'ordSet', od('cargoIns'), '海上保険', '保険料 ' + yen(d.est.buy * 0.0025) + '。輸送中の損傷を仕入値の110%まで補償。', dom ? null : null) + '</div>';
@@ -206,12 +229,12 @@
       const slack = d.due - eta;
       s += '<div class="note ' + (slack < 0 ? 'r' : '') + '">納期は ' + E.dateShort(d.due) + '。いまの報告どおりなら ' + E.dateShort(eta) + ' ごろ納品(' + (slack >= 0 ? '余裕 ' + slack + '週' : (-slack) + '週の遅れ。違約金は1週につき売値の1%、上限5%') + ')。' + (d.sup === 0 && d.phase === 'prod' ? '<br>書面報告だけでは、報告そのものが当てにならない。' : '') + '</div>';
       if (d.phase === 'prod' || d.phase === 'inspect') s += '<h3 class="sec">生産の監督 <small>いつでも切り替えられる</small></h3>' + D.SUP.map((x, i) => '<button class="card ' + (d.sup === i ? 'on' : '') + '" data-a="supSet" data-id="' + id + '" data-v="' + i + '"><span class="t"><span>' + x.n + '</span><span class="num xs dim">' + wk(E.supWeekly(i, d.est.buy, dom)) + '</span></span><span class="s">' + x.d + '</span></button>').join('');
-      if (d.order) s += '<div class="xs dim mt8">発注内容: 仕様書 ' + D.SPEC[d.order.spec].n + ' / ペナルティ条項 ' + (d.order.penalty ? 'あり' : 'なし') + ' / 検品 ' + (d.order.inspect ? 'あり' : 'なし') + (d.pl.inco === 'FOB' ? ' / 船 ' + D.SHIP[d.order.ship].n + ' / 海上保険 ' + (d.order.cargoIns ? 'あり' : 'なし') : ' / CIF') + '</div>';
+      if (d.order) s += '<div class="xs dim mt8">発注内容: 仕様書 ' + D.SPEC[d.order.spec].n + ' / ペナルティ条項 ' + (d.order.penalty ? 'あり' : 'なし') + ' / 検品 ' + (d.order.inspect ? 'あり' : 'なし') + (d.pl.inco === 'FOB' ? ' / 船 ' + D.SHIP[d.order.ship].n + ' / 海上保険 ' + (d.order.cargoIns ? 'あり' : 'なし') : ' / CIF') + (E.needLic(d) ? ' / 該非判定 ' + (d.order.lic ? '済み' : 'なし') : '') + (d.order.epa ? ' / 原産地証明あり' : '') + '</div>';
     } else if (d.phase === 'collect') {
       s += '<div class="form mt8">' + U.fc('売掛金の残り', '<span class="' + (d.overdue ? 'r' : '') + '">' + yen(d.ar) + '</span>') + U.fc('入金期日', d.payDue != null ? E.dateShort(d.payDue) + (d.overdue ? '<small class="r"> ' + d.overdue + '週超過</small>' : '') : '前受け済み') + (d.ap > 0.5 ? U.fc('仕入先への未払い', yen(d.ap)) + U.fc('支払期日', E.dateShort(d.apDue)) : '') + '</div>';
       const acts = E.colActs(d);
-      if (acts.length) s += '<h3 class="sec">回収の手を打つ <small>督促・訪問は週に1手</small></h3>' + acts.map(a => '<button class="card" data-a="col" data-id="' + id + '" data-k="' + a.k + '"' + (a.off ? ' disabled' : '') + '><span class="t">' + a.n + '</span><span class="s">' + (a.off ? a.off + '。' : '') + a.d + '</span></button>').join('');
-      else if (d.ar > 0.5 && !d.col.inst && !d.col.legal && !d.col.claim) s += '<div class="note">期日までは待つしかない。相手の様子がおかしければ、取引先の画面で信用調査を取り直そう。</div>';
+      if (acts.length) s += (acts.length === 1 && acts[0].k === 'factor' ? '<h3 class="sec">早く現金にする</h3>' : '<h3 class="sec">回収の手を打つ <small>督促・訪問は週に1手</small></h3>') + acts.map(a => '<button class="card" data-a="col" data-id="' + id + '" data-k="' + a.k + '"' + (a.off ? ' disabled' : '') + '><span class="t">' + a.n + '</span><span class="s">' + (a.off ? a.off + '。' : '') + a.d + '</span></button>').join('');
+      if (d.ar > 0.5 && !d.overdue && !d.col.inst && !d.col.legal && !d.col.claim) s += '<div class="note">期日までは待つしかない。相手の様子がおかしければ、取引先の画面で信用調査を取り直そう。</div>';
     } else if (d.phase === 'review') s += '<button class="b go blk mt12" data-a="open" data-t="review" data-id="' + id + '">' + ic('stamp') + 'レビューを行う</button>';
 
     if (d.phase !== 'approved' && d.phase !== 'cancelled') {
@@ -227,7 +250,7 @@
   };
   U.act.ordSet = function (d) {
     const o = U.ord[+d.id], k = d.k;
-    if (k === 'penalty' || k === 'inspect' || k === 'cargoIns') o[k] = !o[k]; else if (k === 'sup') o.sup = +d.v; else o[k] = d.v;
+    if (['penalty', 'inspect', 'cargoIns', 'lic', 'epa'].includes(k)) o[k] = !o[k]; else if (k === 'sup') o.sup = +d.v; else o[k] = d.v;
     U.render();
   };
   U.act.ordStaff = function (d) { const dl = E.DL(+d.id), s = E.S(dl.staffId); U.ord[+d.id] = E.staffOrder(dl); U.tip((s ? s.name : '担当者') + 'の案を入れた。腕前なりの内容なので、確かめてから発注しよう', 'info'); U.render(); };
@@ -291,8 +314,10 @@
       U.fc('販売先の調査', '<small>' + invDone(C) + (E.invCount(C) ? '。最新は' + E.invAge(C) + '週前' : '') + '</small>', 'w2') +
       U.fc('販売先の与信', '格付 ' + (C.rating || '未') + '<small> 使用 ' + yen(E.exposure(C)) + ' + 本件 ' + yen(est.expC) + ' / 限度 ' + yen(C.limit) + '</small>', 'w2') +
       U.fc('仕入先の調査', '<small>' + invDone(S) + '</small>', 'w2') + (est.expS ? U.fc('仕入先への前払い', yen(est.expS) + '<small> / 限度 ' + yen(S.limit) + '</small>', 'w2') : '') +
-      U.fc('国のリスク', U.ctry(C.country) + ' ' + D.RISK[D.CTRY[C.country].risk]) + U.fc('為替にさらされる額', yen(est.fxExpo) + '<small> 入金まで' + est.weeksTotal + '週</small>') +
-      U.fc('仕入額 / 回せる資金', yen(est.buy) + '<small> / ' + yen(E.fundsFree()) + '</small>') + U.fc('懸念の有無', (E.redFlags(S).concat(E.redFlags(C)).join('、') || 'なし')) + '</div>' +
+      U.fc('販売先の国', U.ctry(C.country) + (C.country === 'JP' ? '' : '<small> OECD' + E.catLabel(D.CTRY[C.country]) + '</small>')) + U.fc('為替にさらされる額', yen(est.fxExpo) + '<small> 入金まで' + est.weeksTotal + '週</small>') +
+      U.fc('仕入額 / 回せる資金', yen(est.buy) + '<small> / ' + yen(E.fundsFree()) + '</small>') + U.fc('懸念の有無', (E.redFlags(S).concat(E.redFlags(C)).join('、') || 'なし')) +
+      U.fc('素性の確認もれ', (E.unknowns(S, pl.cid).concat(E.unknowns(C, pl.cid)).filter(u => u.t === 'ubo' || u.t === 'enduse' || u.t === 'esg').map(u => u.n).join('、') || 'なし'), 'w2') +
+      U.fc('取引の方針', '仕入先 ' + E.POL_N[S.pol] + ' / 販売先 ' + E.POL_N[C.pol], 'w2') + '</div>' +
       '<div class="fx mt8"><button class="b sm" data-a="open" data-t="partner" data-id="' + S.id + '">仕入先を見る</button><button class="b sm" data-a="open" data-t="partner" data-id="' + C.id + '">販売先を見る</button></div>';
     s += '<h3 class="sec">指摘する点 <small>差し戻すときに選ぶ</small></h3><div class="grid2">' + D.ISSUE_ORDER.filter(k => k !== 'LOSS').map(k => '<button class="card ' + (fl[k] ? 'on' : '') + '" data-a="pfSet" data-id="' + id + '" data-k="' + k + '"><span class="t sm">' + D.ISSUES[k].k + '</span></button>').join('') + '</div>' +
       '<div class="xs dim mt8">当たった指摘は部下が直して持ち直し、部下も育つ。的外れな指摘は士気を下げる。穴を見逃したまま承認すれば、そのリスクごと案件が走り出す。</div>';
@@ -334,7 +359,7 @@
     s += '<section class="sh"><h2><span>持ち込まれた話</span>' + ic('factory') + '</h2><div class="bd">' + (G.opps.length ? G.opps.map(o => {
       const t = D.INVTM[o.tid], k = D.CTRY[o.country], run = E.fsRunning(o), r = o.dd || o.fs, hd = E.hurdle(o), self = o.cost <= rk.invAuth;
       let b = '<div style="padding-bottom:12px;margin-bottom:12px;border-bottom:1px dashed var(--rule-soft)"><div class="fx sb"><b class="mi">' + h(o.name) + '</b><span class="xs dim num">あと' + Math.max(0, o.until - G.week) + '週</span></div>' +
-        '<div class="form c3 mt8">' + U.fc('投資額', yen(o.cost)) + U.fc('建設', o.build + '週') + U.fc('国リスク', D.RISK[k.risk]) + U.fc('標準の利回り', '年' + (E.stdYield(o) * 100).toFixed(0) + '%') + U.fc('ハードル', '年' + (hd * 100).toFixed(1) + '%') + U.fc('決裁', self ? '自己決裁' : '投資委員会') + '</div>';
+        '<div class="form c3 mt8">' + U.fc('投資額', yen(o.cost)) + U.fc('建設', o.build + '週') + U.fc('国リスク', '<span class="' + U.riskCls(k) + '">' + E.catLabel(k) + '</span>') + U.fc('標準の利回り', '年' + (E.stdYield(o) * 100).toFixed(0) + '%') + U.fc('ハードル', '年' + (hd * 100).toFixed(1) + '%') + U.fc('決裁', self ? '自己決裁' : '投資委員会') + '</div>';
       if (r) b += '<div class="note ' + (r.irr < hd ? 'w' : '') + '"><b>' + (o.dd ? '詳細デューデリ' : '事業性調査') + 'の結果</b> 想定利回り 年<b class="num">' + (r.irr * 100).toFixed(1) + '%</b>' + (o.dd ? '' : '(幅が大きい)') + '<ul class="pl">' + r.notes.map(n => '<li>' + h(n) + '</li>').join('') + '</ul></div>';
       else b += '<div class="xs dim mt8">' + t.n + '。売り手の言う利回りを真に受けず、まず事業性調査で確かめる。</div>';
       if (run) { const st = E.S(run.staffId); b += '<div class="xs dim">調査中 あと' + run.left + '週' + (st ? '(' + h(st.name) + ')' : '') + '</div>'; }
