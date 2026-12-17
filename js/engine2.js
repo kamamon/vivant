@@ -346,7 +346,7 @@
         d.tags.ctryP = 1; const w = E.ri(1, 3); d.prodLeft += w; d.fmW = (d.fmW || 0) + w;
         E.dlog(d, D.CTRY[S.country].n + 'の混乱で生産が' + w + '週止まる', 'bad'); E.wl(d.name + ': 現地の混乱で生産が' + w + '週止まる', 'bad', { d: d.id });
       }
-      if (d.delays < 2 && E.rnd() < 0.2 / Math.pow(d.prodPlan, 0.75) * (1.9 - S.h.reliab / 60) * (d.pl.deadline === 'tight' ? 1.25 : 1) * [1, 0.9, 0.55][d.sup] * tf) {
+      if (d.delays < 2 && E.rnd() < (E.cs ? E.cs('evf') : 1) * 0.2 / Math.pow(d.prodPlan, 0.75) * (1.9 - S.h.reliab / 60) * (d.pl.deadline === 'tight' ? 1.25 : 1) * [1, 0.9, 0.55][d.sup] * tf) {
         const w = S.h.reliab < 45 ? E.ri(2, 3) : E.ri(1, 2);
         d.delays++; d.supDelay += w; d.tags.delay = (d.tags.delay || 0) + w;
         if (d.sup >= 1 || (s && E.rnd() < s.st.pm / 250)) { d.prodLeft += w; E.ev('DELAY', { deal: d.id, w }); }
@@ -371,11 +371,11 @@
         d.tags.ctry = 1; const w = E.ri(2, 4); d.trLeft += w; d.fmW = (d.fmW || 0) + w;
         E.dlog(d, '現地の混乱で貨物が足止め。' + w + '週の遅れ', 'bad'); E.wl(d.name + ': 現地の混乱で貨物が' + w + '週足止め', 'bad', { d: d.id });
       }
-      if (E.rnd() < 0.06 * sr) {
+      if (E.rnd() < 0.06 * sr * (E.cs ? E.cs('evf') : 1)) {
         d.trLeft++; d.tags.shipDelay = (d.tags.shipDelay || 0) + 1; d.fmW = (d.fmW || 0) + 1;
         E.dlog(d, '港の混雑で本船の到着が1週遅れる', 'warn'); E.wl(d.name + ': 港の混雑で到着が1週遅れる', 'warn', { d: d.id });
       }
-      if (!d.dmg && !dom && E.rnd() < 0.013 * sr) {
+      if (!d.dmg && !dom && E.rnd() < 0.013 * sr * (E.cs ? E.cs('evf') : 1)) {
         d.dmg = true; const fr = +E.rf(0.1, 0.35).toFixed(2); d.tags.damage = fr;
         const comp = d.order.cargoIns ? E.buyJ(d) * fr * 1.1 : 0;
         d.sellAmt *= 1 - fr;

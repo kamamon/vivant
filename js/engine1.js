@@ -31,14 +31,15 @@
   E.qty = (c, q) => Math.round(q).toLocaleString('ja-JP') + c.unit;
   E.pct = (v, d) => (v * 100).toFixed(d == null ? 1 : d) + '%';
 
+  E.y0 = () => (E.G && E.G.y0) || D.START_YEAR; // 始まりの年。カスタムスタートで変えられる
   E.date = function (w) {
     w = w == null ? E.G.week : w;
     const fy = Math.floor(w / 48), wi = ((w % 48) + 48) % 48, mi = Math.floor(wi / 4);
-    return { fy, wi, month: ((mi + 3) % 12) + 1, year: D.START_YEAR + fy + (mi >= 9 ? 1 : 0), wom: wi % 4 + 1, q: Math.floor(wi / 12) + 1 };
+    return { fy, wi, month: ((mi + 3) % 12) + 1, year: E.y0() + fy + (mi >= 9 ? 1 : 0), wom: wi % 4 + 1, q: Math.floor(wi / 12) + 1 };
   };
   E.dateStr = w => { const d = E.date(w); return d.year + '年' + d.month + '月 第' + d.wom + '週'; };
   E.dateShort = w => { const d = E.date(w); return d.month + '月' + d.wom + '週'; };
-  E.fyLabel = fy => (D.START_YEAR + (fy == null ? E.date().fy : fy)) + '年度';
+  E.fyLabel = fy => (E.y0() + (fy == null ? E.date().fy : fy)) + '年度';
 
   E.P = id => E.G.partners.find(p => p.id === id);
   E.S = id => E.G.staff.find(s => s.id === id);
@@ -141,7 +142,7 @@
     D.COMMS.forEach(c => {
       const s = G.px[c.id];
       s.b *= 1 + 0.0006 * E.gauss();
-      s.p *= Math.exp(c.vol / 100 * E.gauss() + 0.05 * Math.log(s.b / s.p));
+      s.p *= Math.exp(c.vol / 100 * (E.cs ? E.cs('vol') : 1) * E.gauss() + 0.05 * Math.log(s.b / s.p));
       s.p = E.clamp(s.p, s.b * 0.45, s.b * 2.2);
       s.h.push(s.p); if (s.h.length > 48) s.h.shift();
     });
@@ -201,7 +202,8 @@
     const k = D.CTRY[country], c0 = D.COMM[cid], b = o.bias || {};
     let scale = o.scale || (E.wpick(D.SCALE_W[G.rank]) + 1);
     scale = Math.min(scale, k.size <= 1 ? 2 : k.size === 2 ? 3 : k.size === 3 ? 4 : 5);
-    const fraudP = o.clean ? 0 : (o.fraudP != null ? o.fraudP : 0.025 + 0.015 * Math.max(0, k.risk - 2));
+    const sh = E.cs ? E.cs('shady') : 1; // ゲームの設定: やばい企業の多さ
+    const fraudP = o.clean ? 0 : (o.fraudP != null ? o.fraudP : 0.025 + 0.015 * Math.max(0, k.risk - 2)) * sh;
     const fraud = scale <= 2 && E.rnd() < fraudP;
     let health = E.clamp(Math.round(62 + 17 * E.gauss() + (b.health || 0) - (k.risk - 1) * 3), 4, 98);
     let integ = E.clamp(Math.round(72 + 18 * E.gauss() + (b.integ || 0) - (k.risk - 1) * 4), 3, 99);
@@ -211,8 +213,8 @@
     const reliab = E.clamp(Math.round(66 + 16 * E.gauss()), 12, 98);
     const fake = !fraud && !o.clean && health < 48 && E.rnd() < 0.45;
     if (fake) integ = Math.max(5, integ - 15);
-    const sanc = !fraud && !o.clean && E.rnd() < [0, 0.003, 0.006, 0.015, 0.04, 0.07][k.risk] + (D.SX[country] ? 0.2 : 0);
-    const anti = !fraud && !sanc && !o.clean && E.rnd() < (country === 'JP' ? 0.02 : 0.01);
+    const sanc = !fraud && !o.clean && E.rnd() < ([0, 0.003, 0.006, 0.015, 0.04, 0.07][k.risk] + (D.SX[country] ? 0.2 : 0)) * sh;
+    const anti = !fraud && !sanc && !o.clean && E.rnd() < (country === 'JP' ? 0.02 : 0.01) * sh;
 
     const lst = listOf(country, role).filter(id => E.catOpen(D.COMM[id].cat));
     const ids = [cid];
@@ -223,7 +225,7 @@
     // 裏の顔: 支払いも納品もきちんとしていて条件もよいが、関わること自体が危ない相手
     let dark = null;
     if (!o.clean && !fraud && !sanc && !anti && !fake && country !== 'JP') {
-      const m = o.inbound ? 3 : 1, lv = Math.max(0, k.risk - 2);
+      const m = (o.inbound ? 3 : 1) * sh, lv = Math.max(0, k.risk - 2);
       if (role === 'C') {
         if (ids.some(id => D.DUAL.includes(id)) && E.rnd() < 0.03 * m) dark = 'front';
         else if (E.rnd() < 0.015 * m) dark = 'launder';

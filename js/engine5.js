@@ -24,6 +24,20 @@
     if (!G.ach) G.ach = { ct: 0, acc: [] };
     if (G.bm == null) { G.bm = 1; G.tm = 1; G.bud = 'm'; G.rank0 = 1; }
   };
+  // 前任者から引き継いだ取引先として整える(調査済み・格付と与信枠つき)
+  E.handoverSet = function (p, src) {
+    if (!p) return null;
+    p.src = src || '前任者からの引継ぎ'; p.isNew = false; p.status = 'active'; p.pol = 'ok';
+    E.doInv(p, 'agency', null); E.doInv(p, 'comp', null); p.inv.agency.w = -22; p.inv.comp.w = -22; p.unread = false;
+    p.rating = p.inv.agency.grade || 'B'; p.limit = Math.max(2000, Math.round(E.reasonableLimit(p) / 500) * 500); p.limW = -22; p.st.deals = E.ri(3, 9);
+    return p;
+  };
+  // 同じ商材の仕入先と販売先を1組、引継ぎ先として足す
+  E.handoverPair = function (r) {
+    const cs = D.COMMS.filter(c => E.catOpen(c.cat)), c = E.pick(cs), sc = () => E.ri(Math.max(1, r - 1), Math.min(5, r + 1));
+    E.handoverSet(E.genPartner({ role: 'S', cid: c.id, clean: true, scale: sc(), bias: { health: 10, integ: 10 }, rel: E.ri(38, 52) }));
+    E.handoverSet(E.genPartner({ role: 'C', cid: c.id, clean: true, scale: sc(), bias: { health: 10, integ: 10 }, rel: E.ri(38, 52) }));
+  };
   const _newGame = E.newGame;
   E.newGame = function (o) {
     o = o || {};
@@ -39,18 +53,7 @@
       while (G.staff.length < D.START_STAFF[r]) G.staff.push(E.genStaff({ base: 44 + r * 3 + E.ri(-6, 8), spread: 9, age: E.ri(26, 46) }));
       G.staff.forEach(s => { s.sal = E.salary(s); });
       // 役職に見合う引継ぎ先を足す
-      const cs = D.COMMS.filter(c => E.catOpen(c.cat));
-      const hand = function (p) {
-        if (!p) return;
-        p.src = '前任者からの引継ぎ'; p.isNew = false; p.status = 'active'; p.pol = 'ok';
-        E.doInv(p, 'agency', null); E.doInv(p, 'comp', null); p.inv.agency.w = -22; p.inv.comp.w = -22; p.unread = false;
-        p.rating = p.inv.agency.grade || 'B'; p.limit = Math.max(2000, Math.round(E.reasonableLimit(p) / 500) * 500); p.limW = -22; p.st.deals = E.ri(3, 9);
-      };
-      for (let i = 0; i < (r - 1) * 3; i++) {
-        const c = E.pick(cs), sc = () => E.ri(Math.max(1, r - 1), Math.min(5, r + 1));
-        hand(E.genPartner({ role: 'S', cid: c.id, clean: true, scale: sc(), bias: { health: 10, integ: 10 }, rel: E.ri(38, 52) }));
-        hand(E.genPartner({ role: 'C', cid: c.id, clean: true, scale: sc(), bias: { health: 10, integ: 10 }, rel: E.ri(38, 52) }));
-      }
+      for (let i = 0; i < (r - 1) * 3; i++) E.handoverPair(r);
       Object.keys(G.know).forEach(k => { if (E.catOpen(k)) G.know[k] = (r - 1) * 2; });
       G.wlog = [];
       E.wl(G.company + ' ' + D.RANKS[r].unit + 'の' + D.RANKS[r].n + 'に着任した。取引先' + G.partners.length + '社と部下' + (G.staff.length - 1) + '人を引き継いでいる', 'info');
@@ -116,7 +119,7 @@
     };
     let total = 0;
     const items = E.ACH.map(x => { const pt = x.w * ratio[x.k]; total += pt; return { k: x.k, n: x.n, w: x.w, d: x.d, r: ratio[x.k], pt, now: now[x.k] }; });
-    return { rank: r, total, items, pass: E.PROMO_PASS, profitOK: ratio.profit >= 0.6, profitMin: prev + (need - prev) * 0.6, raw: a };
+    return { rank: r, total, items, pass: E.promoPass ? E.promoPass() : E.PROMO_PASS, profitOK: ratio.profit >= 0.6, profitMin: prev + (need - prev) * 0.6, raw: a };
   };
   E.promoOK = function (grade) { const s = E.promoScore(); return !!s && s.total >= s.pass && s.profitOK && 'SAB'.indexOf(grade) >= 0; };
 
@@ -172,8 +175,12 @@
     else ks = D.COUNTRIES.filter(k => k.id === 'JP' || (k.size >= 4 && k.risk <= 3));
     return ks.filter(ok).sort((a, b) => (b.id === 'JP') - (a.id === 'JP') || b.size - a.size || a.cat - b.cat);
   };
-  E.pjScaleMax = () => Math.min(3, E.G.rank - 1);
-  E.pjMax = () => [0, 1, 2, 3, 5, 8][E.G.rank];
+  // ゲームの設定で「事業をすべて解禁」にすると、役職による業種・型・規模の制限がなくなる
+  const openS = () => !!(E.cs && E.cs('openS'));
+  E.sectOpen = k => openS() || D.SECT[k].rank <= E.G.rank;
+  E.pjtOpen = t => openS() || t.rank <= E.G.rank;
+  E.pjScaleMax = () => (openS() ? 3 : Math.min(3, E.G.rank - 1));
+  E.pjMax = () => Math.max(openS() ? 3 : 0, [0, 1, 2, 3, 5, 8][E.G.rank]);
   E.pjActive = () => E.G.pjs.filter(p => p.phase === 'pre' || p.phase === 'build');
   E.PJ = id => E.G.pjs.find(p => p.id === id);
   const JP_CITY = ['東京', '大阪', '名古屋', '福岡', '札幌', '仙台', '広島', '横浜', '神戸', '京都', '千葉', 'さいたま', '新潟', '熊本', '静岡'];
@@ -189,7 +196,7 @@
   E.newProject = function (o) {
     const G = E.G, t = D.PJTM[o.tid], k = D.CTRY[o.country];
     if (!t || !k) return { ok: false };
-    if (D.SECT[t.sec].rank > G.rank || t.rank > G.rank) return { ok: false, msg: 'この事業は、まだあなたの役職では扱えません' };
+    if (!E.sectOpen(t.sec) || !E.pjtOpen(t)) return { ok: false, msg: 'この事業は、まだあなたの役職では扱えません' };
     if (!E.pjWhere(t.id).some(x => x.id === k.id)) return { ok: false, msg: 'この国ではできません' };
     const scale = E.clamp(Math.round(o.scale || 0), 0, 3);
     if (scale > E.pjScaleMax()) return { ok: false, msg: 'この規模は、いまの役職では扱えません' };

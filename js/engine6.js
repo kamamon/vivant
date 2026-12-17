@@ -72,7 +72,7 @@
     // 検査の節目
     if (!fired && pj.prog >= (pj.ms + 1) * 20 - 1e-6) { pjEv(pj, 'MS', { i: pj.ms }); fired = true; }
     // そのほかの事案。工期の長い事業でも、数が膨らみすぎないようにする
-    if (!fired && pj.prog < 96 && E.rnd() < 0.07 * Math.min(1, 50 / pj.W) * (1.15 - pm.st.pm / 400)) { const k = pickEv(pj); if (k) { pjEv(pj, k.k, k.x); fired = true; } }
+    if (!fired && pj.prog < 96 && E.rnd() < 0.07 * (E.cs ? E.cs('evf') : 1) * Math.min(1, 50 / pj.W) * (1.15 - pm.st.pm / 400)) { const k = pickEv(pj); if (k) { pjEv(pj, k.k, k.x); fired = true; } }
     // 予算
     if (!fired && pj.budget && E.pjProjected(pj) > pj.budget * 1.002 && (pj.budW || 0) < G.week) { pj.budW = G.week + 6; pjEv(pj, 'BUDGET', { over: E.pjProjected(pj) - pj.budget }); }
   };

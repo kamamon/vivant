@@ -46,7 +46,7 @@
   const yen = E.yen;
   U.h = h; U.ic = ic;
   // 商材ごとのアイコンを、分野の色のタイルに載せる
-  U.ci = (cid, cls) => '<span class="ci c-' + D.COMM[cid].cat + (cls ? ' ' + cls : '') + '">' + ic('c_' + cid) + '</span>';
+  U.ci = (cid, cls) => '<span class="ci c-' + D.COMM[cid].cat + (cls ? ' ' + cls : '') + '">' + ic('c_' + (D.COMM[cid].tpl || cid)) + '</span>'; // 自作の商材は、ひな形の絵を借りる
   U.catIc = cat => '<span class="ci s c-' + cat + '">' + ic(D.CATS[cat].ic) + '</span>';
   // 事案の種類ごとの印
   U.EVI = { DELAY: 'clock', DELAYLATE: 'clock', HIKE: 'yen', QWARN: 'search', DEFECT: 'tools', CLAIM: 'scale', CUSTOMS: 'anchor', DAMAGE: 'ship', OVERDUE: 'yen', MISREMIT: 'bank', KICK: 'mask', CIRC: 'mask', SHADY: 'mask', BOMB: 'shield', COMPHIT: 'shield',
@@ -400,12 +400,13 @@
   };
   U.chg.sopt = function () { const sr = document.getElementById('sr'), sb = document.getElementById('sb'), el = document.getElementById('ss'); if (sr && sb && el) el.textContent = U.startNote(+sr.value, sb.value); };
   U.startScreen = function () {
+    if (U.cst && U.customScreen) return U.customScreen();
     return '<div class="start"><img class="logo" src="icons/icon-192.png" width="76" height="76" alt=""><h1>商事の<br>仕事</h1><p class="lead">総合商社に着任し、取引先を探し、信用を調べ、案件を組み、発注し、現場を監督し、代金を回収する。ビル、倉庫、発電所、船、まちづくり、原子力の事業も、企画から建設の監督まで自分の手で。</p>' +
       '<ul class="flow"><li>開拓</li><li>信用調査</li><li>与信</li><li>計画・稟議</li><li>発注</li><li>監督</li><li>回収</li><li>レビュー</li></ul>' +
       '<div class="desk"><label for="co">会社の名前</label><input id="co" type="text" maxlength="12" value="蒼穹商事"><label for="pn">あなたの名前</label><input id="pn" type="text" maxlength="10" value="">' +
       '<label for="sr">着任する役職</label><select id="sr" data-c="sopt">' + D.RANKS.slice(1).map(r => '<option value="' + r.id + '">' + r.n + '</option>').join('') + '</select>' +
       '<label for="sb">予算の規模</label><select id="sb" data-c="sopt">' + D.BUDGETS.map(b => '<option value="' + b.k + '"' + (b.k === 'm' ? ' selected' : '') + '>' + b.n + '</option>').join('') + '</select><p class="xs" id="ss" style="margin:8px 0 0;color:var(--ink-2)">' + U.startNote(1, 'm') + '</p>' +
-      '<button class="b pri blk mt12" data-a="start">着任する</button>' + (E.hasSave() ? '<button class="b blk mt8" data-a="resume">続きから始める</button>' : '') + '</div>' +
+      '<button class="b pri blk mt12" data-a="start">着任する</button><button class="b blk mt8" data-a="cstOpen">カスタムで始める</button>' + (E.hasSave() ? '<button class="b blk mt8" data-a="resume">続きから始める</button>' : '') + '</div>' +
       '<p class="fine">国と地域は現実のもの、登場する企業と人物はすべて架空です。進み具合はこの端末に自動で保存されます。</p></div>';
   };
   U.act.start = function () {

@@ -820,7 +820,7 @@
     E.tickBombs();
     if (E.tick4) E.tick4();
     if (E.tick5) E.tick5();
-    if (G.week > 8 && !G.pending.some(e => e.type === 'SHADY') && !G.bombs.some(b => b.k === 'SHADYR') && E.rnd() < 0.03) E.genShady();
+    if (G.week > 8 && !G.pending.some(e => e.type === 'SHADY') && !G.bombs.some(b => b.k === 'SHADYR') && E.rnd() < 0.03 * (E.cs ? E.cs('shady') : 1)) E.genShady();
     if (dt.wi % 12 === 0 && dt.wi !== 0) E.wl('第' + (dt.wi / 12) + '四半期が終了。今期の純利益は ' + E.yen(E.fyNet(G.fy), true) + '(目標 ' + E.yen(G.target) + ')', 'info', { tab: 'org', sub: 'pl' });
     E.save();
     return { ok: true };
@@ -849,7 +849,8 @@
     G.fy = E.newFY();
     if (audit) G.fy.other -= audit.fine;
     G.cands = [E.genCand(), E.genCand(), E.genCand(true)];
-    const eh = G.evalHist, over = audit && audit.comp >= 80 ? 'comp' : (grade === 'D' && eh[eh.length - 2] === 'D' && eh[eh.length - 3] === 'D' ? 'fired' : null);
+    const eh = G.evalHist, over0 = audit && audit.comp >= 80 ? 'comp' : (grade === 'D' && eh[eh.length - 2] === 'D' && eh[eh.length - 3] === 'D' ? 'fired' : null);
+    const over = E.cs && E.cs('noOver') ? null : over0; // ゲームの設定で、解任と破綻をなくせる
     if (audit) G.comp = Math.max(0, G.comp - 30);
     E.ev('YEAREND', { fy: fyIdx, net, target, grade, promo, audit, newTarget: G.target, cum: G.cum, over, ps: ps ? { total: ps.total, pass: ps.pass, rank: ps.rank, profitOK: ps.profitOK, items: ps.items.map(x => ({ n: x.n, w: x.w, pt: x.pt })) } : null });
     if (promo === 5) G.won = true;

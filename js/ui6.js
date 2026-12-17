@@ -51,7 +51,7 @@
     if (!st.sec) {
       s += '<p class="sm dim mb8">業種を選ぶ。どの事業も、調査、用地、許認可、契約先の選定、資金の手当て、着工の決裁、建設の監督、と自分で段取りを進めていく。</p>';
       s += D.SECT_ORDER.map(function (k) {
-        const x = D.SECT[k], ok = x.rank <= G.rank;
+        const x = D.SECT[k], ok = E.sectOpen(k);
         return '<button class="card" data-a="pjnSet" data-k="sec" data-v="' + k + '"' + (ok ? '' : ' disabled') + '><span class="t"><span class="fx">' + tile(k, 's') + x.n + '</span>' + (ok ? '' : '<span class="xs dim">' + D.RANKS[x.rank].n + 'から</span>') + '</span><span class="s">' + x.d + '</span></button>';
       }).join('');
       return { title, body: s };
@@ -59,7 +59,7 @@
     s += '<div class="fx sb"><div class="fx">' + tile(st.sec) + '<b class="mi" style="font-size:18px">' + D.SECT[st.sec].n + '</b></div><button class="b sm" data-a="pjnSet" data-k="sec" data-v="">選び直す</button></div>';
     if (!st.tid) {
       s += '<h3 class="sec">事業の型</h3>' + D.PJT.filter(t => t.sec === st.sec).map(function (t) {
-        const ok = t.rank <= G.rank;
+        const ok = E.pjtOpen(t);
         return '<button class="card" data-a="pjnSet" data-k="tid" data-v="' + t.id + '"' + (ok ? '' : ' disabled') + '><span class="t"><span>' + t.n + '</span><span class="num sm">' + yen(t.cost) + '〜</span></span><span class="s">' + MODEL[t.model] + ' / 工事は約' + t.build + '週〜' + (ok ? '' : ' / <b class="w">' + D.RANKS[t.rank].n + 'から</b>') + '</span></button>';
       }).join('');
       return { title, body: s };

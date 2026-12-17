@@ -264,3 +264,14 @@ label.xs select { margin-top: 2px; }
 .form.c4 { grid-template-columns: repeat(4, 1fr); }
 .form.c4 .fv { font-size: 15px; }
 .start select { width: 100%; }
+
+/* 編集とカスタムスタートの入力欄。16pxより小さいと、iPhoneで入力のたびに画面が拡大される */
+label.xs input, label.xs select, .start label input { display: block; margin-top: 2px; font-size: 16px; font-weight: 400; color: var(--ink); }
+.fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; margin-top: 8px; align-items: end; }
+.fgrid.c3 { grid-template-columns: repeat(3, 1fr); }
+.fgrid label { min-width: 0; margin: 0; }
+.start.cst { justify-content: flex-start; }
+.start.cst .lead { margin-bottom: 16px; }
+.start .desk h3.sec { margin-top: 20px; }
+.start .desk h3.sec:first-child { margin-top: 0; }
+.start .fgrid label { margin: 0; }
