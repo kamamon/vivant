@@ -4,7 +4,7 @@
   const D = window.DATA, E = window.E, U = window.U, h = U.h, ic = U.ic, yen = E.yen;
   const roleN = r => (r === 'S' ? '仕入先' : '販売先');
   // 全角で打たれた数字も受け取る
-  const z2h = s => String(s == null ? '' : s).replace(/[０-９．－]/g, ch => '0123456789.-'.charAt('０１２３４５６７８９．－'.indexOf(ch))).replace(/[,，\s]/g, '');
+  const z2h = s => String(s == null ? '' : s).replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0)).replace(/[．。]/g, '.').replace(/[－−‐‑–—―ー]/g, '-').replace(/＋/g, '+').replace(/[,，、\s%％]/g, '');
   const pnum = s => parseFloat(z2h(s));
   const fmt = (v, d) => String(+(+v).toFixed(d == null ? 4 : d));
   const oku = v => fmt(v / 10000);
@@ -78,11 +78,12 @@
     const ec = Object.keys(m.comm).length, ep = Object.keys(m.pjt).length;
     return '<section class="sh"><h2><span>編集</span>' + ic('tools') + '</h2><div class="bd sm dim">会社、部下、取引先、商材、事業の型、ゲームの設定を、いつでも書き換えられる。変えた内容は、この端末のセーブデータに入る。</div></section>' +
       '<section class="sh"><h2><span>会社と人</span>' + ic('people') + '</h2><div>' +
-      row(tile('brief'), '会社とあなた', h(G.company) + ' / ' + E.rank().n + ' / 資金 ' + yen(G.cash), 'edCo') +
-      row(tile('people'), '部下', (G.staff.length - 1) + '人。名前と力を書き換える、足す、外す', 'edStaffs') +
-      row(tile('partners'), '取引先', G.partners.length + '社。名前や関係を書き換える、新しく足す', 'edPartners') + '</div></section>' +
+      row(tile('brief'), '会社とあなた', h(G.company) + ' / ' + E.rank().n + ' / 資金 ' + yen(G.cash) + '。為替、知見、海外拠点も', 'edCo') +
+      row(tile('people'), '部下', (G.staff.length - 1) + '人。名前、力、伸びしろを書き換える。足す、外す', 'edStaffs') +
+      row(tile('partners'), '取引先', G.partners.length + '社。基本、商品、与信、実態、調査を細かく書き換える。足す、消す', 'edPartners') + '</div></section>' +
       '<section class="sh"><h2><span>商いと事業の中身</span>' + ic('box') + '</h2><div>' +
       row(tile('box', 'food'), '商材', D.COMMS.length + '種類' + (m.commNew.length ? '(自作' + m.commNew.length + ')' : '') + (ec ? '。' + ec + '種類を編集済み' : '') + '。値段と値動きを変える、足す', 'edComms') +
+      row(tile('helmet', 'bldg'), '進めている事業', (function () { const n = E.G.pjs.filter(p => ['pre', 'build', 'op', 'sell'].includes(p.phase)).length; return n ? n + '件。進み、予算、契約先の力、できあがりを書き換える' : 'いまはない'; })(), 'edPjs') +
       row(tile('crane', 'bldg'), '事業の型', D.PJT.length + '種類' + (m.pjtNew.length ? '(自作' + m.pjtNew.length + ')' : '') + (ep ? '。' + ep + '種類を編集済み' : '') + '。費用・工期・利回りを変える、足す', 'edPjts') + '</div></section>' +
       '<section class="sh"><h2><span>ゲームの設定</span>' + ic('scale') + '</h2><div>' +
       row(tile('scale'), '難しさと解禁', csOn ? '標準から' + csOn + '項目を変えている' : 'すべて標準', 'edCs') + '</div></section>';
@@ -96,13 +97,22 @@
       '<div class="xs dim mt8">役職を変えると、決裁の枠、借入の枠、扱える商材と事業が、その役職のものになる。</div>' +
       '<h3 class="sec">お金と評価</h3><div class="fgrid">' + fin('手元の資金(億円)', 'cash', oku(G.cash)) + fin('借入の枠(億円)', 'line', oku(G.line)) +
       fin('今年度の利益目標(億円)', 'target', oku(G.target)) + fin('評判(0〜100)', 'rep', fmt(G.rep, 0)) +
-      fin('不正・違反のリスク(0〜100)', 'comp', fmt(G.comp, 0)) + '</div>' +
-      '<div class="xs dim mt8">リスクは、危ない取引や違反を重ねると上がり、年度末の監査で問われる数字。0にすれば、積み上がった分が消える。</div>';
+      fin('不正・違反のリスク(0〜100)', 'comp', fmt(G.comp, 0)) + fin('累計の純利益(億円)', 'cum', oku(G.cum)) + fin('為替(1ドル=円)', 'fx', fmt(G.fx.r, 2)) + '</div>' +
+      '<div class="xs dim mt8">リスクは、危ない取引や違反を重ねると上がり、年度末の監査で問われる数字。累計の純利益は、昇進の審査で見られる。</div>' +
+      '<h3 class="sec">分野ごとの知見 <small>0〜20</small></h3><div class="fgrid c3">' + Object.keys(D.CATS).map(c => fin(D.CATS[c].n, 'know_' + c, fmt(G.know[c] || 0, 1))).join('') + '</div>' +
+      '<div class="xs dim mt8">取引を重ねると貯まる、分野の経験。高いほど、交渉が通りやすく、書類や検査の見落としが減る。</div>' +
+      '<h3 class="sec">海外拠点 <small>押すと、置く・たたむ</small></h3><div class="fx wrap">' + Object.keys(D.REGION).filter(r => E.officeHub(r)).map(r => '<button class="b sm ' + (G.offices[r] ? 'pri' : '') + '" data-a="edOffice" data-k="' + r + '" aria-pressed="' + (G.offices[r] ? 'true' : 'false') + '">' + D.REGION[r] + '</button>').join('') + '</div>' +
+      '<div class="xs dim mt8">費用はかからず、役職ごとの数の上限も問わない。拠点のある地域では、開拓出張が安く早くなる。</div>';
     return { title: '会社とあなた', body: s, foot: '<div class="f1"></div><button class="b go" data-a="edCoSave">' + ic('check') + '保存する</button>' };
   };
   U.act.edCoSave = function () {
-    const f = U.formRead(), o = take(f, { company: 's', player: 's', rank: 1, cash: 10000, line: 10000, target: 10000, rep: 1, comp: 1 });
+    const f = U.formRead(), map = { company: 's', player: 's', rank: 1, cash: 10000, line: 10000, target: 10000, rep: 1, comp: 1, cum: 10000, fx: 1 }; Object.keys(D.CATS).forEach(c => { map['know_' + c] = 1; }); const o = take(f, map);
     if (U.done(E.edCompany(o), '保存した')) U.close();
+  };
+
+  U.act.edOffice = function (d) { // 打ちかけの入力は先に書き込む
+    const f = U.formRead(), map = { company: 's', player: 's', rank: 1, cash: 10000, line: 10000, target: 10000, rep: 1, comp: 1, cum: 10000, fx: 1 }; Object.keys(D.CATS).forEach(c => { map['know_' + c] = 1; });
+    E.edCompany(take(f, map)); E.edOffice(d.k, !E.G.offices[d.k]); E.save(); U.render();
   };
 
   /* ---------- ゲームの設定 ---------- */
@@ -122,13 +132,13 @@
   U.SHEET.edStaff = function (id) {
     const s = E.S(id); if (!s) return null;
     const body = '<div class="fgrid">' + fin('名前', 'name', s.name, { txt: 1, max: 12 }) + fin('年齢', 'age', s.age) + '</div>' +
-      '<h3 class="sec">力 <small>1〜99</small></h3><div class="fgrid c3">' + D.STATS.map(k => fin(D.STAT_N[k], k, s.st[k])).join('') + fin('やる気(0〜100)', 'morale', Math.round(s.morale)) + '</div>' +
-      '<div class="xs dim mt8">年俸は、力と年齢から決まり直す。</div>' +
+      '<h3 class="sec">力 <small>1〜99</small></h3><div class="fgrid c3">' + D.STATS.map(k => fin(D.STAT_N[k], k, s.st[k])).join('') + fin('やる気(0〜100)', 'morale', Math.round(s.morale)) + fin('伸びしろ(1〜5)', 'pot', s.pot) + '</div>' +
+      '<div class="xs dim mt8">伸びしろが大きいほど、仕事や研修で力が早く伸びる。年俸は、力と年齢から決まり直す。</div>' +
       (s.you ? '' : '<h3 class="sec">外す</h3><button class="b sm red" data-a="edStaffDel" data-id="' + s.id + '">この部下を外す</button><div class="xs dim mt8">抱えていた案件と事業は、あなたが引き取る。進めていた調査や研修は取りやめになる。</div>');
     return { title: s.you ? 'あなた' : '部下', body, foot: '<div class="f1"></div><button class="b go" data-a="edStaffSave" data-id="' + s.id + '">' + ic('check') + '保存する</button>' };
   };
   U.act.edStaffSave = function (d) {
-    const f = U.formRead(), map = { name: 's', age: 1, morale: 1 }; D.STATS.forEach(k => { map[k] = 1; });
+    const f = U.formRead(), map = { name: 's', age: 1, morale: 1, pot: 1 }; D.STATS.forEach(k => { map[k] = 1; });
     if (U.done(E.edStaff(+d.id, take(f, map)), '保存した')) U.close();
   };
   U.act.edStaffDel = function (d) {
@@ -160,27 +170,101 @@
   };
   U.act.edqRole = function (d) { U.edq.role = d.v || ''; U.render(); };
   U.chg.edqQ = function (v) { U.edq.q = v; U.render(); };
-  U.SHEET.edPartner = function (id) {
-    const p = E.P(id); if (!p) return null;
-    const open = !!U.exp['edh' + id];
-    let s = '<div class="fx mb8">' + U.ci(p.items[0] ? p.items[0].cid : D.COMMS[0].id) + '<div class="f1"><b>' + h(p.name) + '</b><div class="xs dim">' + D.CTRY[p.country].n + ' / ' + roleN(p.role) + ' / ' + D.SCALE[p.scale].n + '</div></div></div>' +
-      fin('会社の名前', 'name', p.name, { txt: 1, max: 24 }) +
-      '<div class="fgrid mt8">' + fin('関係(0〜100)', 'rel', Math.round(p.rel)) + fin('与信の限度額(万円)', 'limit', Math.round(p.limit)) + '</div>' +
-      '<h3 class="sec">会社の実態</h3>';
-    if (!open) s += '<p class="sm dim mb8">財務や誠実さの本当の数字。ふつうは調査を重ねて少しずつ分かるもので、ここを開くと答えが見えてしまう。</p><button class="b sm" data-a="exp" data-k="edh' + id + '">実態を見て書き換える</button>';
-    else {
-      const bad = [p.h.fraud && '詐欺', p.h.fake && '粉飾', p.h.sanc && '制裁の対象', p.h.anti && '反社とのつながり', p.h.dark && '裏の顔'].filter(Boolean);
-      s += '<div class="fgrid">' + fin('財務の健全さ(1〜99)', 'health', p.h.health) + fin('誠実さ(1〜99)', 'integ', p.h.integ) + fin('品質(1〜99)', 'quality', p.h.quality) + fin('納期の確かさ(1〜99)', 'reliab', p.h.reliab) + '</div>' +
-        '<div class="note ' + (bad.length ? 'r' : '') + '">' + (bad.length ? '裏の事情: <b>' + bad.join('、') + '</b>' : '裏の事情はない。') + '</div>' +
-        (bad.length ? '<button class="b sm" data-a="edPartnerClean" data-id="' + id + '">裏の事情を消して、まっとうな会社にする</button>' : '');
+  U.edps = {}; // 取引先ごとに、いま開いている編集の区分
+  const EDP_SEG = [['base', '基本'], ['items', '商品'], ['credit', '与信'], ['truth', '実態'], ['inv', '調査']];
+  const yn = () => [['0', 'なし'], ['1', 'あり']];
+  const pctOf = (p, it) => fmt((it.f - 1) * 100, 2);
+  // 画面に出ている入力を、取引先に書き込む
+  const edpApply = function (id) {
+    const p = E.P(id); if (!p) return { ok: false, msg: 'その取引先はもうありません' };
+    const f = U.formRead();
+    const o = take(f, { name: 's', src: 's', country: 's', scale: 1, founded: 1, sales: 1, growth: 1, rel: 1, limit: 1, rating: 's', pol: 's', status: 's', st_deals: 1, st_late: 1, st_claims: 1, st_overdue: 1, secT: 's', secR: 0.01, health: 1, integ: 1, quality: 1, reliab: 1, trend: 1, dark: 's' });
+    ['fraud', 'fake', 'sanc', 'anti'].forEach(k => { if (f[k] != null) o[k] = f[k] === '1'; });
+    const r = E.edPartner(id, o);
+    if (!r.ok) return r;
+    for (const it of p.items.slice()) {
+      const x = take(f, { ['pct_' + it.cid]: 1, ['qty_' + it.cid]: 1 }), y = {};
+      if (x['pct_' + it.cid] != null) y.pct = x['pct_' + it.cid];
+      if (x['qty_' + it.cid] != null) y.qty = x['qty_' + it.cid];
+      if (y.pct != null || y.qty != null) E.edItem(id, it.cid, y);
     }
-    return { title: '取引先の編集', body: s, foot: '<div class="f1"></div><button class="b go" data-a="edPartnerSave" data-id="' + id + '">' + ic('check') + '保存する</button>' };
+    E.save(); return { ok: true };
   };
-  U.act.edPartnerSave = function (d) {
-    const o = take(U.formRead(), { name: 's', rel: 1, limit: 1, health: 1, integ: 1, quality: 1, reliab: 1 });
-    if (U.done(E.edPartner(+d.id, o), '保存した')) U.close();
+  U.SHEET.edPartner = function (id) {
+    const G = E.G, p = E.P(id); if (!p) return null;
+    const k = D.CTRY[p.country], sg = U.edps[id] || 'base', dd = 'data-id="' + id + '"';
+    const dead = p.status === 'bankrupt' || p.status === 'vanished', busy = E.partnerBusy(id);
+    const stN = { lead: '候補', active: '取引中', blocked: '取引停止', bankrupt: '倒産', vanished: '失踪' }[p.status] || p.status;
+    let s = '<div class="fx mb8">' + U.ci(p.items[0] ? p.items[0].cid : D.COMMS[0].id) + '<div class="f1"><b>' + h(p.name) + '</b> ' + U.chip(stN, dead ? 'k' : p.status === 'active' ? 'g' : '') + '<div class="xs dim">' + k.n + ' / ' + roleN(p.role) + ' / ' + D.SCALE[p.scale].n + '</div></div></div>' +
+      '<div class="seg mb8">' + EDP_SEG.map(x => '<button class="' + (sg === x[0] ? 'on' : '') + '" data-a="edpSeg" ' + dd + ' data-v="' + x[0] + '">' + x[1] + '</button>').join('') + '</div>';
+    if (sg === 'base') {
+      const ks = D.COUNTRIES.filter(c => { const l = E.listOf(c.id, p.role); return p.items.every(i => l.includes(i.cid)); });
+      s += fin('会社の名前', 'name', p.name, { txt: 1, max: 24 }) + '<div class="mt8"></div>' +
+        (busy ? '<div class="xs dim">国・地域</div><div class="note">' + k.n + '。進行中の案件か長期契約があるあいだは、変えられない。</div>' : fsel('国・地域(扱う商材が成り立つ' + ks.length + 'か国)', 'country', ks.map(c => [c.id, c.n]), p.country)) +
+        '<div class="fgrid">' + fsel('規模', 'scale', [1, 2, 3, 4, 5].map(i => [i, D.SCALE[i].n + ' 年商' + D.SCALE[i].sales[0] + '〜' + D.SCALE[i].sales[1] + '億']), p.scale) + fin('年商(億円)', 'sales', fmt(p.fin.sales, 1)) +
+        fin('創業の年', 'founded', p.founded) + fin('売上の伸び(年・%)', 'growth', p.fin.growth) +
+        fin('関係(0〜100)', 'rel', Math.round(p.rel)) + fin('出会い', 'src', p.src || '', { txt: 1, max: 16 }) + '</div>' +
+        '<div class="xs dim mt8">規模を変えると、1回の取引の数量も同じ割合で変わる。年商と創業の年は、決算書や登記簿の調査結果に出る。立場(' + roleN(p.role) + ')は変えられない。</div>' +
+        '<h3 class="sec">消す</h3><button class="b sm red" data-a="edPartnerDel" ' + dd + '>この取引先を消す</button><div class="xs dim mt8">案件や契約、調査中の記録が残っている相手は消せない。そのときは「与信」で取引停止にできる。</div>';
+    } else if (sg === 'items') {
+      s += '<p class="sm dim mb8">' + (p.role === 'S' ? '相場比は、相場よりどれだけ安く売ってくれるか。−5なら相場の5%引き。' : '相場比は、相場よりどれだけ高く買ってくれるか。+5なら相場の5%増し。') + '関係が深まると、ここからさらに少し良くなる。</p>';
+      s += p.items.map(function (it) {
+        const c = D.COMM[it.cid], q = E.quote(p, it.cid), wait = (it.cd || 0) > G.week;
+        return '<div style="padding:8px 0;border-bottom:1px dashed var(--rule-soft)"><div class="fx">' + U.ci(it.cid, 's') + '<div class="f1"><b>' + h(c.n) + '</b> <span class="xs dim num">いまの値 ' + E.usd(q.price) + ' / ' + c.unit + '</span></div>' +
+          '<button class="b sm" data-a="edItemDel" ' + dd + ' data-k="' + it.cid + '"' + (p.items.length <= 1 ? ' disabled' : '') + '>外す</button></div>' +
+          '<div class="fgrid">' + fin('相場比(%)', 'pct_' + it.cid, pctOf(p, it)) + fin('1回の数量(' + c.unit + ')', 'qty_' + it.cid, it.qty) + '</div>' +
+          (wait ? '<div class="fx sb mt8"><span class="xs dim">次の商談まで、あと' + (it.cd - G.week) + '週待たされる。</span><button class="b sm" data-a="edItemCool" ' + dd + ' data-k="' + it.cid + '">待ちをなくす</button></div>' : '') + '</div>';
+      }).join('');
+      const opts = E.edItemOpts(id);
+      s += '<h3 class="sec">商材を足す</h3>' + (p.items.length >= 6 ? '<div class="xs dim">扱う商材は6つまで。</div>' : opts.length ? '<div class="fx" style="align-items:flex-end;gap:8px"><div class="f1">' + fsel(k.n + 'の' + (p.role === 'S' ? '売り手' : '買い手') + 'が扱える商材', 'addCid', opts.map(c => [c.id, D.CATS[c.cat].n + ' / ' + c.n]), opts[0].id) + '</div><button class="b" data-a="edItemAdd" ' + dd + '>' + ic('plus') + '足す</button></div>' : '<div class="xs dim">この国と立場で足せる商材は、もうない。</div>');
+    } else if (sg === 'credit') {
+      const secs = [['', 'なし']].concat(Object.keys(E.SEC).filter(t => E.SEC[t].role === p.role).map(t => [t, E.SEC[t].n]));
+      if (dead) s += '<div class="note r">この会社は' + stN + 'している。</div><button class="b sm mb8" data-a="edPartnerRevive" ' + dd + '>取引できる状態に戻す</button>';
+      s += '<div class="fgrid">' + (dead ? '' : fsel('状態', 'status', D.ED_STATUS, p.status)) + fsel('取引の方針', 'pol', Object.keys(E.POL_N).map(x => [x, E.POL_N[x]]), p.pol) +
+        fsel('社内の格付', 'rating', [['', 'なし'], ['A', 'A'], ['B', 'B'], ['C', 'C'], ['D', 'D'], ['E', 'E']], p.rating || '') + (dead ? '' : fin('与信の限度額(万円)', 'limit', Math.round(p.limit))) + '</div>' +
+        '<div class="xs dim mt8">限度額は、決裁の枠や審査部の適正額を問わずに決まる。適正額の目安は ' + yen(E.reasonableLimit(p)) + '。</div>' +
+        '<h3 class="sec">保全</h3><div class="fgrid">' + fsel('取ってある保全', 'secT', secs, p.sec ? p.sec.t : '') + fin('戻る割合(%)', 'secR', p.sec ? fmt(p.sec.r * 100, 0) : '') + '</div>' +
+        '<div class="xs dim mt8">' + (p.role === 'S' ? '仕入先には、前払金の返還保証を付けられる。' : '販売先には、連帯保証か担保を付けられる。') + '戻る割合は、焦げ付いたときに取り戻せる分。費用も、相手との交渉もいらない。</div>' +
+        '<h3 class="sec">取引の実績</h3><div class="fgrid">' + fin('取引した件数', 'st_deals', p.st.deals) + fin('納期の遅れ(回)', 'st_late', p.st.late) + fin('クレーム(回)', 'st_claims', p.st.claims) + fin('入金の遅れ(回)', 'st_overdue', p.st.overdue) + '</div>';
+    } else if (sg === 'truth') {
+      if (!U.exp['edh' + id]) s += '<p class="sm dim mb8">財務や誠実さの本当の数字と、裏の事情。ふつうは調査を重ねて少しずつ分かるもので、ここを開くと答えが見えてしまう。</p><button class="b sm" data-a="exp" data-k="edh' + id + '">実態を見て書き換える</button>';
+      else {
+        const b01 = v => (v ? '1' : '0');
+        s += '<div class="fgrid">' + fin('財務の健全さ(1〜99)', 'health', p.h.health) + fin('誠実さ(1〜99)', 'integ', p.h.integ) + fin('品質(1〜99)', 'quality', p.h.quality) + fin('納期の確かさ(1〜99)', 'reliab', p.h.reliab) + fin('業績の向き(−6〜+6)', 'trend', fmt(p.h.trend, 2)) + '</div>' +
+          '<div class="xs dim mt8">業績の向きがマイナスだと、財務の健全さが週を追って下がっていく。健全さが尽きると倒産する。</div>' +
+          '<h3 class="sec">裏の事情</h3><div class="fgrid">' + fsel('詐欺(金や品を取って消える)', 'fraud', yn(), b01(p.h.fraud)) + fsel('粉飾(決算をよく見せる)', 'fake', yn(), b01(p.h.fake)) + fsel('制裁の対象', 'sanc', yn(), b01(p.h.sanc)) + fsel('反社とのつながり', 'anti', yn(), b01(p.h.anti)) + '</div>' +
+          '<div class="mt8"></div>' + fsel('裏の顔(取引はきちんとしているが、関わること自体が危ない)', 'dark', D.ED_DARK[p.role], p.h.dark || '') +
+          (p.exposed ? '<div class="note r">この相手との取引で、問題が表に出ている。</div><button class="b sm" data-a="edPartnerHush" ' + dd + '>表に出た問題を消す</button>' : '') +
+          '<div class="xs dim mt8">書き換えたあとは、「調査」でやり直すと、調査の結果も新しい実態に合う。</div>' +
+          '<h3 class="sec">まとめて直す</h3><button class="b sm" data-a="edPartnerClean" ' + dd + '>裏の事情を消して、まっとうな会社にする</button>';
+      }
+    } else {
+      const ts = D.INV_ORDER.filter(t => E.invApplies(p, t));
+      s += '<p class="sm dim mb8">調査の記録を、費用も時間もかけずに書き換える。済ませた調査の結果は、取引先の画面で読める。</p>' +
+        '<div class="fx wrap mb8"><button class="b sm" data-a="edInv" ' + dd + ' data-k="*" data-v="1">すべて済ませる</button><button class="b sm" data-a="edInv" ' + dd + ' data-k="*" data-v="0">すべて消す</button></div>' +
+        ts.map(t => '<div class="fx sb" style="padding:7px 0;border-bottom:1px dashed var(--rule-soft);gap:8px"><div class="f1"><b class="sm">' + D.INV[t].n + '</b><div class="xs dim">' + (p.inv[t] ? E.dateShort(p.inv[t].w) + 'に入手' : 'まだ調べていない') + '</div></div>' +
+          (p.inv[t] ? '<button class="b sm" data-a="edInv" ' + dd + ' data-k="' + t + '" data-v="1">やり直す</button><button class="b sm" data-a="edInv" ' + dd + ' data-k="' + t + '" data-v="0">消す</button>' : '<button class="b sm" data-a="edInv" ' + dd + ' data-k="' + t + '" data-v="1">済ませる</button>') + '</div>').join('');
+    }
+    return { title: '取引先の編集', body: s, foot: '<button class="b" data-a="edPartnerView" ' + dd + '>ふつうの画面で見る</button><div class="f1"></div><button class="b go" data-a="edPartnerSave" ' + dd + '>' + ic('check') + '保存する</button>' };
   };
-  U.act.edPartnerClean = function (d) { U.done(E.edPartnerClean(+d.id), 'まっとうな会社になった'); U.render(); };
+  // 区分を切り替える前に、打ちかけの入力を書き込んでおく
+  const edpDo = function (id, fn) { const r = edpApply(id); if (!r.ok) { U.tip(r.msg || 'いまはできません', 'warn'); return false; } if (fn) fn(); U.render(); return true; };
+  U.act.edpSeg = function (d) { edpDo(+d.id, () => { U.edps[+d.id] = d.v; }); };
+  U.act.edPartnerSave = function (d) { const r = edpApply(+d.id); if (U.done(r, '保存した')) U.close(); };
+  U.act.edPartnerView = function (d) { edpDo(+d.id, () => U.open('partner', +d.id)); };
+  U.act.edPartnerClean = function (d) { edpDo(+d.id, () => U.done(E.edPartnerClean(+d.id), 'まっとうな会社になった')); };
+  U.act.edPartnerHush = function (d) { edpDo(+d.id, () => U.done(E.edPartner(+d.id, { exposed: false }), '表に出た問題を消した')); };
+  U.act.edPartnerRevive = function (d) { U.done(E.edPartnerRevive(+d.id), '取引できる状態に戻した'); U.render(); };
+  U.act.edItemAdd = function (d) { const cid = U.formRead().addCid; edpDo(+d.id, () => U.done(E.edItemAdd(+d.id, cid), '商材を足した')); };
+  U.act.edItemDel = function (d) { edpDo(+d.id, () => U.done(E.edItemDel(+d.id, d.k), '商材を外した', 'info')); };
+  U.act.edItemCool = function (d) { edpDo(+d.id, () => U.done(E.edItem(+d.id, d.k, { cool: true }), '待ちをなくした')); };
+  U.act.edInv = function (d) { U.done(E.edInv(+d.id, d.k, d.v === '1'), d.v === '1' ? '調査を済ませた' : '調査の記録を消した', 'info'); U.render(); };
+  U.act.edPartnerDel = function (d) {
+    const p = E.P(+d.id); if (!p) return;
+    if (E.partnerRefs(p.id)) return U.tip('案件や契約、調査の記録が残っている相手は消せません', 'warn');
+    U.say({ kind: 'warn', title: h(p.name) + 'を消す', body: '<p>取引先の一覧から消す。元には戻せない。</p>', btns: [{ l: 'やめる', a: 'dlgClose' }, { l: '消す', a: 'edPartnerDelDo', cls: 'red', d: 'data-id="' + p.id + '"' }] });
+  };
+  U.act.edPartnerDelDo = function (d) { U.dialog = null; if (U.done(E.edPartnerDel(+d.id), '取引先を消した', 'info')) U.close(); else U.render(); };
   U.edp = null;
   const commOpts = () => D.COMMS.filter(c => E.catOpen(c.cat)).map(c => [c.id, D.CATS[c.cat].n + ' / ' + c.n]);
   U.act.edPartnerNew = function () { const cs = commOpts(); U.edp = { role: 'S', cid: cs[0][0], country: '', scale: 2, ready: true, name: '' }; U.open('edPartnerNew', null); };
@@ -223,14 +307,16 @@
     const c = D.COMM[id]; if (!c) return null;
     const b = E.baseComm(id), px = E.G.px[id];
     const body = '<div class="fx mb8">' + U.ci(id) + '<div class="f1"><b>' + h(c.n) + '</b>' + mark(c) + '<div class="xs dim">' + D.CATS[c.cat].n + ' / いまの市況 $' + (px ? fmt(px.p, 2) : '—') + ' / ' + c.unit + (c.custom ? ' / ひな形: ' + E.baseComm(c.tpl).n : '') + '</div></div></div>' +
-      fin('名前', 'n', c.n, { txt: 1, max: 10 }) + '<div class="fgrid mt8">' + fin('基準の値段(ドル / ' + c.unit + ')', 'price', fmt(c.price, 2)) + fin('値動きの大きさ(0.2〜12)', 'vol', fmt(c.vol, 2)) + '</div>' +
+      '<div class="fgrid">' + fin('名前', 'n', c.n, { txt: 1, max: 10 }) + fin('単位', 'unit', c.unit, { txt: 1, max: 4 }) + fin('基準の値段(ドル / ' + c.unit + ')', 'price', fmt(c.price, 2)) + fin('いまの市況(ドル)', 'cur', px ? fmt(px.p, 2) : '') + fin('値動きの大きさ(0.2〜12)', 'vol', fmt(c.vol, 2)) + fin('標準の数量(' + c.unit + ')', 'lot', c.lot) +
+      fin('生産にかかる週数', 'lead', c.lead) + fin('品質の難しさ(0〜1)', 'qs', fmt(c.qs, 2)) + fin('運賃の重さ(0〜10)', 'fr', fmt(c.fr, 2)) + '</div>' +
+      '<div class="xs dim mt8">標準の数量は、小規模な相手との1回の取引の量。品質の難しさが0.7以上だと、詳しい仕様書と検査が要る商材になる。運賃の重さは、航路1区間あたりの運賃が値段の何%か。</div>' +
       (b && c.edited ? '<div class="note">もとの数字: ' + h(b.n) + '、$' + fmt(b.price, 2) + '、値動き ' + fmt(b.vol, 2) + '</div>' : '') +
-      '<div class="xs dim mt8">値段を変えると、いまの市況も同じ割合で動く。進行中の案件には、急な値動きとして効く。</div>' +
+      '<div class="xs dim mt8">基準の値段を変えると、いまの市況も同じ割合で動く。いまの市況だけを変えると、そこから基準に向かって戻っていく。進行中の案件には、急な値動きとして効く。</div>' +
       (c.custom ? '<h3 class="sec">消す</h3><button class="b sm red" data-a="edCommDel" data-k="' + id + '">この商材を消す</button><div class="xs dim mt8">消せるのは、扱う取引先も案件も残っていない商材だけ。</div>'
         : c.edited ? '<h3 class="sec">元に戻す</h3><button class="b sm" data-a="edCommDel" data-k="' + id + '">初期の数字に戻す</button>' : '');
     return { title: '商材の編集', body, foot: '<div class="f1"></div><button class="b go" data-a="edCommSave" data-k="' + id + '">' + ic('check') + '保存する</button>' };
   };
-  U.act.edCommSave = function (d) { if (U.done(E.edComm(d.k, take(U.formRead(), { n: 's', price: 1, vol: 1 })), '保存した')) U.close(); };
+  U.act.edCommSave = function (d) { if (U.done(E.edComm(d.k, (function () { const f = U.formRead(), c = D.COMM[d.k], px = E.G.px[d.k], o = take(f, { n: 's', unit: 's', price: 1, vol: 1, lot: 1, lead: 1, qs: 1, fr: 1, cur: 1 }); if (c && px && o.cur != null && (Math.abs(o.cur - +fmt(px.p, 2)) < 1e-9 || (o.price != null && Math.abs(o.price - c.price) > 1e-9))) delete o.cur; return o; })()), '保存した')) U.close(); };
   U.act.edCommDel = function (d) { const r = E.edCommDel(d.k); if (U.done(r, r.reverted ? '初期の数字に戻した' : '商材を消した', 'info')) { if (r.reverted) U.render(); else U.close(); } };
   U.act.edDataReset = function () {
     U.say({ kind: 'warn', title: '初期の数字に戻す', body: '<p>もとからある商材と事業の型の編集を、すべて取り消す。自作のものは残る。</p>', btns: [{ l: 'やめる', a: 'dlgClose' }, { l: '戻す', a: 'edDataResetDo', cls: 'pri' }] });
@@ -259,16 +345,43 @@
     if (U.done(r, r.ok ? U.edc.n.trim() + 'を足した' + (r.made ? '(取引先' + r.made + '社つき)' : '') : '')) { U.edc = null; U.close(); }
   };
 
+  /* ---------- 進めている事業 ---------- */
+  const PJ_PH = { pre: '準備中', build: '建設中', op: '運営中', sell: '販売中' };
+  const livePjs = () => E.G.pjs.filter(p => PJ_PH[p.phase]);
+  U.SHEET.edPjs = function () {
+    const lst = livePjs();
+    return { title: '進めている事業', body: lst.length ? '<div style="margin:0 -12px">' + lst.map(p => row(U.pjTile(p.sec), h(p.name) + ' ' + U.chip(PJ_PH[p.phase], p.phase === 'build' ? 'gr' : ''), D.PJTM[p.tid].n + ' / ' + yen(p.c0) + (p.phase === 'build' ? ' / 進み ' + p.prog.toFixed(0) + '%' : ''), 'edPj', ' data-id="' + p.id + '"')).join('') + '</div>' : '<div class="empty">進めている事業がない。事業タブで企画を立ち上げると、ここで書き換えられる。</div>' };
+  };
+  U.SHEET.edPj = function (id) {
+    const pj = E.PJ(id); if (!pj) return null;
+    const c = pj.con, kn = E.pjKNoun(pj);
+    let s = '<div class="fx mb8">' + U.pjTile(pj.sec) + '<div class="f1"><b>' + h(pj.name) + '</b> ' + U.chip(PJ_PH[pj.phase] || pj.phase) + '<div class="xs dim">' + D.PJTM[pj.tid].n + ' / ' + D.CTRY[pj.country].n + '</div></div></div>' + fin('事業の名前', 'name', pj.name, { txt: 1, max: 20 });
+    if (pj.phase === 'build') {
+      s += '<h3 class="sec">工事</h3><div class="fgrid">' + fin('進み(0〜100%)', 'prog', fmt(pj.prog, 1)) + fin('予算(億円)', 'budget', oku(pj.budget)) + '</div>' +
+        '<div class="xs dim mt8">進みを先に送っても、検査の節目は1つずつ通る。100にすると、残りの節目を週に1つずつ通って完成する。</div>' +
+        (pj.stop > 0 || pj.rush > 0 ? '<div class="fx sb mt8"><span class="xs dim">' + (pj.stop > 0 ? '工事が止まっている(あと' + pj.stop + '週)。' : '突貫工事の最中(あと' + pj.rush + '週)。') + '</span><button class="b sm" data-a="edPjRestart" data-id="' + id + '">ふつうの工事に戻す</button></div>' : '');
+    }
+    if (c) s += '<h3 class="sec">' + kn + ' <small>' + h(c.name) + '</small></h3><div class="fgrid">' + fin('財務(1〜99)', 'con_fin', c.fin) + fin('技術(1〜99)', 'con_tech', c.tech) + fin('工程の管理(1〜99)', 'con_sched', c.sched) + fin('安全(1〜99)', 'con_safe', c.safe) + '</div>' +
+      '<div class="xs dim mt8">技術は出来ばえと不具合、工程の管理は工事の速さ、安全は事故、財務は途中で倒れるおそれに効く。</div>';
+    if (pj.phase === 'op' || pj.phase === 'sell') s += '<h3 class="sec">できあがり</h3><div class="fgrid">' + fin('建物・設備の質(20〜98)', 'q', pj.q) + (pj.phase === 'op' && pj.model === 'lease' ? fin('入居(0〜100%)', 'occ', fmt(pj.occ * 100, 0)) : '') + '</div><div class="xs dim mt8">質が高いほど、収益と売値が上がる。</div>';
+    if (pj.phase === 'pre' && !c) s += '<div class="note">準備中の事業で書き換えられるのは名前だけ。契約先が決まると、その力を書き換えられる。</div>';
+    return { title: '事業の編集', body: s, foot: '<div class="f1"></div><button class="b go" data-a="edPjSave" data-id="' + id + '">' + ic('check') + '保存する</button>' };
+  };
+  const pjTake = () => take(U.formRead(), { name: 's', prog: 1, budget: 10000, con_fin: 1, con_tech: 1, con_sched: 1, con_safe: 1, q: 1, occ: 0.01 });
+  U.act.edPjSave = function (d) { if (U.done(E.edPj(+d.id, pjTake()), '保存した')) U.close(); };
+  U.act.edPjRestart = function (d) { const o = pjTake(); o.restart = true; U.done(E.edPj(+d.id, o), 'ふつうの工事に戻した'); U.render(); };
+
   /* ---------- 事業の型 ---------- */
   const MODEL = { lease: '建てて貸す', sale: '建てて売る', ppa: '発電して売る', charter: '造って貸し出す', epc: '請け負って造る' };
   const pjtLine = t => yen(t.cost) + '〜 / 工事 ' + t.build + '週〜' + (t.y != null ? ' / 利回り 年' + fmt(t.y * 100, 2) + '%' : t.mg != null ? ' / 利ざや ' + fmt(t.mg * 100, 1) + '%' : '');
   const pjtForm = function (t, n) {
     return fin('名前', 'n', n, { txt: 1, max: 16, ph: '例: ホテル' }) + '<div class="fgrid mt8">' + fin('小規模の費用(億円)', 'cost', oku(t.cost)) + fin('小規模の工期(週)', 'build', t.build) +
-      (t.y != null ? fin('標準の利回り(年・%)', 'y', fmt(t.y * 100, 2)) : t.mg != null ? fin('標準の利ざや(%)', 'mg', fmt(t.mg * 100, 1)) : '') + '</div><div class="mt8"></div>' +
+      (t.y != null ? fin('標準の利回り(年・%)', 'y', fmt(t.y * 100, 2)) : t.mg != null ? fin('標準の利ざや(%)', 'mg', fmt(t.mg * 100, 1)) : '') +
+      (t.cap != null ? fin('売るときの利回り(年・%)', 'cap', fmt(t.cap * 100, 2)) : '') + (t.land != null ? fin('用地にかかる割合(%)', 'land', fmt(t.land * 100, 1)) : '') + '</div><div class="mt8"></div>' +
       fsel('扱える役職', 'rank', D.RANKS.slice(1).map(r => [r.id, r.n + 'から']), t.rank) +
-      '<div class="xs dim mt8">稼ぎ方は「' + MODEL[t.model] + '」。' + (t.model === 'epc' ? '請負は、受注額が費用の見積りから決まる。' : '') + '規模を大きくすると、費用は2.5倍、6倍、15倍になり、工期も延びる。</div>';
+      '<div class="xs dim mt8">稼ぎ方は「' + MODEL[t.model] + '」。' + (t.model === 'epc' ? '請負は、受注額が費用の見積りから決まる。' : '') + '' + (t.cap != null ? '売るときの値段は、年の収益を「売るときの利回り」で割って決まる。小さいほど高く売れる。' : '') + '規模を大きくすると、費用は2.5倍、6倍、15倍になり、工期も延びる。</div>';
   };
-  const pjtTake = f => { const o = take(f, { n: 's', cost: 10000, build: 1, y: 0.01, mg: 0.01, rank: 1 }); return o; };
+  const pjtTake = f => take(f, { n: 's', cost: 10000, build: 1, y: 0.01, mg: 0.01, cap: 0.01, land: 0.01, rank: 1 });
   U.SHEET.edPjts = function () {
     let s = '<p class="sm dim">費用と工期は、小規模のときの数字。数字を変えても、すでに企画した事業は変わらない。</p>';
     D.SECT_ORDER.forEach(function (k) {
